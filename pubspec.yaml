@@ -1,0 +1,70 @@
+name: untitled1_alimentia
+description: "Application de gestion alimentaire avec scanner de codes-barres"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  
+  # Interface utilisateur
+  cupertino_icons: ^1.0.8 # Dépendance pour les icônes iOS (bonne pratique)
+
+  # Dépendances principales de l'application
+  image_picker: ^1.0.4
+  
+  # Stockage et persistance (CORRIGÉ : n'apparaît qu'une seule fois)
+  shared_preferences: ^2.3.2 
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+    
+  # Scanner de codes-barres
+  mobile_scanner: ^5.2.3
+    
+  # Requêtes HTTP
+  http: ^1.2.2
+  
+  # Firebase
+  firebase_core: ^3.2.0
+  cloud_firestore: ^5.4.0
+
+  # Images en cache
+  cached_network_image: ^3.3.1
+    
+  # Gestion des clés API et secrets
+  flutter_dotenv: ^6.0.0
+  
+  # Permission handler
+  permission_handler: ^11.3.1
+  
+  # Configuration de la fenêtre pour le bureau
+  window_manager: ^0.3.8
+  crypto: ^3.0.7
+  
+  # Partage de contenu
+  share_plus: ^10.1.2
+  path_provider: ^2.1.5
+  file_picker: ^8.1.4
+  intl: ^0.20.2
+  
+  # Affichage Markdown
+  flutter_markdown: ^0.6.18
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+    
+  # Assets pour dotenv
+  assets:
+    - .env # N'oubliez pas de créer ce fichier !
+  # - assets/images/
+  # - assets/icons/
