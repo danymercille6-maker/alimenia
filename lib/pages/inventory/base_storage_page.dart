@@ -128,6 +128,7 @@ class BaseStoragePage extends StatefulWidget {
 class _BaseStoragePageState extends State<BaseStoragePage> {
   List<Ingredient> _items = [];
   List<String> _itemDocIds = [];
+  Map<String, String> _itemDocIdByKey = {};
   String _itemsFingerprint = '';
   final FirestoreService _firestoreService = FirestoreService();
   final TextEditingController _nameController = TextEditingController();
@@ -189,11 +190,18 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
     if (!mounted) return;
     final fingerprint = _computeItemsFingerprint(items, docIds);
     if (fingerprint == _itemsFingerprint) return;
+    final mappedDocIds = <String, String>{};
+    for (var i = 0; i < items.length; i++) {
+      if (i < docIds.length) {
+        mappedDocIds[_buildItemKey(items[i])] = docIds[i];
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() {
         _items = items;
         _itemDocIds = docIds;
+        _itemDocIdByKey = mappedDocIds;
         _itemsFingerprint = fingerprint;
       });
     });
@@ -225,6 +233,20 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
         ..write(';');
     }
     return buffer.toString();
+  }
+
+  String _buildItemKey(Ingredient item) {
+    return [
+      item.name.toLowerCase(),
+      item.quantity.toString(),
+      item.unit,
+      item.purchaseDate.toIso8601String(),
+    ].join('|');
+  }
+
+  int _findIndexForItem(Ingredient item) {
+    final key = _buildItemKey(item);
+    return _items.indexWhere((i) => _buildItemKey(i) == key);
   }
 
   /// Vérifie si un item est une épice (pour séparation stricte)
@@ -1086,134 +1108,76 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
     }
   }
 
-  Future<void> _deleteItem(int index) async {
-    if (index < 0 || index >= _items.length) return;
-    final docId = index < _itemDocIds.length ? _itemDocIds[index] : null;
-    if (docId != null) {
-      await _firestoreService.deleteIngredient('user_test_1', docId);
-    } else {
-      setState(() {
-        _items.removeAt(index);
-      });
-      await _saveItems();
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.instance.itemDeleted
-            .replaceAll('%s', widget.itemType)),
-        backgroundColor: Colors.redAccent,
-      ),
-    );
-  }
-
-  /// Affiche un dialogue pour déplacer rapidement un item vers un autre emplacement
-  Future<void> _showMoveItemDialog(int index) async {
-    if (index < 0 || index >= _items.length) return;
-
-    final item = _items[index];
-    final isFrench = AppLocalizations.instance.isFrench;
-
-    // Liste des destinations possibles (exclure l'emplacement actuel)
-    final destinations = [
-      {
-        'key': 'ingredients_frigo',
-        'name': isFrench ? 'Frigo' : 'Fridge',
-        'icon': Icons.kitchen,
-        'color': Colors.lightBlue
-      },
-      {
-        'key': 'ingredients_gardemanger',
-        'name': isFrench ? 'Garde-manger' : 'Pantry',
-        'icon': Icons.shelves,
-        'color': Colors.amber
-      },
-      {
-        'key': 'ingredients_epices',
-        'name': isFrench ? 'Épices' : 'Spices',
-        'icon': Icons.spa,
-        'color': Colors.deepOrange
-      },
-    ].where((dest) => dest['key'] != widget.storageKey).toList();
-
-    if (destinations.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isFrench
-              ? 'Aucune autre destination disponible'
-              : 'No other destination available'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+  Future<void> _deleteItem({int? index, Ingredient? item}) async {
+    final resolvedIndex =
+        item != null ? _findIndexForItem(item) : (index ?? -1);
+    final targetItem = item ??
+        (resolvedIndex >= 0 && resolvedIndex < _items.length
+            ? _items[resolvedIndex]
+            : null);
+    if (targetItem == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Erreur suppression: item introuvable'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
       return;
     }
+    final key = _buildItemKey(targetItem);
+    final mappedDocId = _itemDocIdByKey[key];
+    final indexedDocId = resolvedIndex >= 0 && resolvedIndex < _itemDocIds.length
+        ? _itemDocIds[resolvedIndex]
+        : null;
+    final docId = mappedDocId ?? indexedDocId ?? _findDocIdForItem(targetItem);
 
-    final selectedDestination = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: Text(
-          (isFrench ? 'DÉPLACER' : 'MOVE') +
-              ' "${item.name.toUpperCase()}"',
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
-            color: Colors.black87,
-            letterSpacing: 1.0,
+    try {
+      if (docId != null) {
+        await _firestoreService.deleteIngredient('user_test_1', docId);
+      } else if (resolvedIndex >= 0 && resolvedIndex < _items.length) {
+        setState(() {
+          _items.removeAt(resolvedIndex);
+        });
+        await _saveItems();
+      } else {
+        throw Exception('DocId introuvable pour suppression');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.instance.itemDeleted
+                .replaceAll('%s', widget.itemType)),
+            backgroundColor: Colors.redAccent,
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: destinations.map((dest) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: Colors.black87,
-                  width: 1,
-                ),
-              ),
-              child: InkWell(
-                onTap: () => Navigator.of(context).pop(dest['key'] as String),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    (dest['name'] as String).toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              side: const BorderSide(color: Colors.black87, width: 1),
-            ),
-            child: Text(
-              AppLocalizations.instance.cancel.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-                letterSpacing: 1.0,
-              ),
-            ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur suppression: $e'),
+            backgroundColor: Colors.redAccent,
           ),
-        ],
-      ),
-    );
-
-    if (selectedDestination != null &&
-        selectedDestination != widget.storageKey) {
-      await _moveItemToStorage(index, selectedDestination);
+        );
+      }
     }
+  }
+
+  String? _findDocIdForItem(Ingredient item) {
+    for (var i = 0; i < _items.length; i++) {
+      final current = _items[i];
+      if (current.name.toLowerCase() == item.name.toLowerCase() &&
+          (current.quantity - item.quantity).abs() < 0.001 &&
+          current.purchaseDate.toIso8601String() ==
+              item.purchaseDate.toIso8601String()) {
+        if (i < _itemDocIds.length) {
+          return _itemDocIds[i];
+        }
+      }
+    }
+    return null;
   }
 
   /// Déplace un item vers un autre emplacement de stockage
@@ -1222,6 +1186,7 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
 
     final prefs = await SharedPreferences.getInstance();
     final item = _items[index];
+    final docId = index < _itemDocIds.length ? _itemDocIds[index] : null;
 
     try {
       // Créer un nouvel Ingredient avec le userSelectedStorage mis à jour
@@ -1237,6 +1202,41 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
         userSelectedStorage:
             targetStorageKey, // Marquer que l'utilisateur a choisi cet emplacement
       );
+
+      if (docId != null) {
+        await _firestoreService.updateIngredient(
+          'user_test_1',
+          docId,
+          {
+            ...movedIngredient.toJson(),
+            'storageKey': targetStorageKey,
+          },
+        );
+        setState(() {
+          if (index < _items.length) {
+            _items.removeAt(index);
+          }
+          if (index < _itemDocIds.length) {
+            _itemDocIds.removeAt(index);
+          }
+        });
+        if (mounted) {
+          final destinationName = targetStorageKey == 'ingredients_frigo'
+              ? 'Frigo'
+              : (targetStorageKey == 'ingredients_epices'
+                  ? 'Épices'
+                  : 'Garde-Manger');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content:
+                  Text('✅ "${item.name}" a été déplacé vers le $destinationName'),
+              backgroundColor: Colors.blue,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
 
       // Retirer de l'ancien storageKey - méthode robuste par nom, quantité et date d'achat
       final oldList = prefs.getStringList(widget.storageKey) ?? [];
@@ -1379,6 +1379,22 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
     setState(() {
       _items.clear();
     });
+
+    try {
+      await _firestoreService.deleteInventoryForStorage(
+        'user_test_1',
+        widget.storageKey,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur suppression Firebase: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
 
     if (mounted) {
       final isFrench = AppLocalizations.instance.isFrench;
@@ -2047,7 +2063,12 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                         );
                         if (confirmed == true) {
                           Navigator.of(context).pop();
-                          _deleteItem(finalIndex);
+                          _deleteItem(
+                            index: finalIndex,
+                            item: finalIndex < _items.length
+                                ? _items[finalIndex]
+                                : null,
+                          );
                         }
                       },
                       style: TextButton.styleFrom(
@@ -2181,11 +2202,54 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                               userSelectedStorage, // Inclure le choix utilisateur
                         );
 
+                        final docId = finalIndex != null &&
+                                finalIndex < _itemDocIds.length
+                            ? _itemDocIds[finalIndex]
+                            : null;
+
                         // GESTION DE LA SAUVEGARDE : Utiliser la destination choisie
                         if (isEditing &&
                             finalIndex != null &&
                             finalIndex >= 0 &&
                             finalIndex < _items.length) {
+                          if (docId != null) {
+                            await _firestoreService.updateIngredient(
+                              'user_test_1',
+                              docId,
+                              {
+                                ...newIngredient.toJson(),
+                                'storageKey': targetStorageKey,
+                              },
+                            );
+                            if (mounted) {
+                              Navigator.of(context).pop();
+                              if (targetStorageKey != widget.storageKey) {
+                                final destinationName = targetStorageKey ==
+                                        'ingredients_frigo'
+                                    ? 'Frigo'
+                                    : (targetStorageKey == 'ingredients_epices'
+                                        ? 'Épices'
+                                        : 'Garde-Manger');
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        '✅ "$name" a été déplacé vers le $destinationName'),
+                                    backgroundColor: Colors.blue,
+                                    duration: const Duration(seconds: 3),
+                                  ),
+                                );
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('✅ Modifications enregistrées'),
+                                    backgroundColor: Colors.green,
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            }
+                            return;
+                          }
                           // Si on édite, vérifier si l'item doit être déplacé
                           if (targetStorageKey != widget.storageKey) {
                             // Retirer de l'ancien storageKey - utiliser l'item original sauvegardé au moment de l'ouverture du dialogue
@@ -2729,71 +2793,43 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
             // LISTE DES ITEMS
             if (isExpanded)
               ...items.map((item) {
-                final index = items.indexOf(item);
-                return InkWell(
-                  onTap: () => _showItemDialog(index: index),
-                  onLongPress: () => _showMoveItemDialog(index),
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      border: Border(
-                          bottom: BorderSide(
-                              color: Colors.black12,
-                              width: 1)), // Ligne fine grise
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 16, horizontal: 16),
-                    child: Row(
-                      children: [
-                        // Quantité (Gros chiffre)
-                        SizedBox(
-                          width: 60,
-                          child: Text(
-                            _formatQuantity(item.quantity),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w900, fontSize: 18),
-                          ),
-                        ),
-                        // Unité
-                        SizedBox(
-                          width: 60,
-                          child: Text(
-                            item.unit.toUpperCase(),
-                            style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey),
-                          ),
-                        ),
-                        // Nom
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.name.toUpperCase(),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    letterSpacing: 0.5),
-                              ),
-                              if (item.expirationDate != null)
-                                Text(
-                                  'EXP: ${_formatExpirationDate(item.expirationDate!)}',
-                                  style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: item.isExpired
-                                          ? Colors.red
-                                          : Colors.grey),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.more_horiz,
-                            color: Colors.grey, size: 20),
-                      ],
+                final globalIndex = _findIndexForItem(item);
+                final expirationStatus = item.expirationStatus;
+                final expirationColor = item.expirationDate != null
+                    ? _getExpirationColor(item.expirationDate!)
+                    : null;
+                final expirationText = item.expirationDate != null
+                    ? _getExpirationStatusText(item.expirationDate!)
+                    : null;
+                final baseColor = theme.colorScheme.primary;
+
+                final row = InkWell(
+                  onTap: () {
+                    if (globalIndex >= 0 && globalIndex < _items.length) {
+                      _showItemDialog(index: globalIndex);
+                    }
+                  },
+                  child: _buildItemRow(
+                    item,
+                    globalIndex,
+                    expirationColor,
+                    expirationText,
+                    expirationStatus,
+                    baseColor,
+                  ),
+                );
+
+                return LongPressDraggable<Ingredient>(
+                  data: item,
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: Opacity(opacity: 0.9, child: row),
                     ),
                   ),
+                  childWhenDragging: Opacity(opacity: 0.4, child: row),
+                  child: row,
                 );
               }).toList(),
           ],
@@ -2919,15 +2955,8 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                       initialName: item.name, initialUnit: item.unit);
                 }
               }
-              if (value == 'move' &&
-                  itemIndex >= 0 &&
-                  itemIndex < _items.length) {
-                _showMoveItemDialog(itemIndex);
-              }
-              if (value == 'delete' &&
-                  itemIndex >= 0 &&
-                  itemIndex < _items.length) {
-                _deleteItem(itemIndex);
+              if (value == 'delete') {
+                _deleteItem(item: item);
               }
             },
             itemBuilder: (context) => [
@@ -2937,16 +2966,6 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                     Icon(Icons.edit, size: 18),
                     SizedBox(width: 8),
                     Text(AppLocalizations.instance.edit)
-                  ])),
-              PopupMenuItem(
-                  value: 'move',
-                  child: Row(children: [
-                    Icon(Icons.drive_file_move, size: 18, color: Colors.blue),
-                    SizedBox(width: 8),
-                    Text(
-                      AppLocalizations.instance.isFrench ? "Déplacer" : "Move",
-                      style: TextStyle(color: Colors.blue),
-                    )
                   ])),
               PopupMenuItem(
                   value: 'delete',
@@ -3009,25 +3028,26 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
 
   /// Construit les zones de dépôt pour le drag and drop
   Widget _buildDragTargets(ThemeData theme) {
+    final isFrench = AppLocalizations.instance.isFrench;
     final destinations = [
       if (widget.storageKey != 'ingredients_frigo')
         {
           'key': 'ingredients_frigo',
-          'name': 'Frigo',
+          'name': isFrench ? 'Frigo' : 'Fridge',
           'icon': Icons.kitchen,
           'color': Colors.lightBlue
         },
       if (widget.storageKey != 'ingredients_gardemanger')
         {
           'key': 'ingredients_gardemanger',
-          'name': 'Garde-Manger',
+          'name': isFrench ? 'Garde-Manger' : 'Pantry',
           'icon': Icons.shelves,
           'color': Colors.amber
         },
       if (widget.storageKey != 'ingredients_epices')
         {
           'key': 'ingredients_epices',
-          'name': 'Épices',
+          'name': isFrench ? 'Épices' : 'Spices',
           'icon': Icons.spa,
           'color': Colors.deepOrange
         },
@@ -3096,48 +3116,70 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                   },
                   builder: (context, candidateData, rejectedData) {
                     final isHovered = candidateData.isNotEmpty;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 12, horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: isHovered
-                            ? (dest['color'] as Color).withOpacity(0.3)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
+                    final targetKey = dest['key'] as String;
+                    final targetName = dest['name'] as String;
+                    return InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => BaseStoragePage(
+                              title: targetName,
+                              storageKey: targetKey,
+                              itemType: targetKey == 'ingredients_epices'
+                                  ? (isFrench ? 'épice' : 'spice')
+                                  : (isFrench ? 'ingrédient' : 'ingredient'),
+                              emptyMessage: isFrench
+                                  ? 'Votre $targetName est vide.'
+                                  : 'Your $targetName is empty.',
+                              icon: dest['icon'] as IconData,
+                            ),
+                          ),
+                        );
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 8),
+                        decoration: BoxDecoration(
                           color: isHovered
-                              ? dest['color'] as Color
-                              : Colors.grey.shade300,
-                          width: isHovered ? 2 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            dest['icon'] as IconData,
+                              ? (dest['color'] as Color).withOpacity(0.3)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
                             color: isHovered
                                 ? dest['color'] as Color
-                                : Colors.grey.shade600,
-                            size: isHovered ? 32 : 24,
+                                : Colors.grey.shade300,
+                            width: isHovered ? 2 : 1,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            dest['name'] as String,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: isHovered
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              dest['icon'] as IconData,
                               color: isHovered
                                   ? dest['color'] as Color
-                                  : Colors.grey.shade700,
+                                  : Colors.grey.shade600,
+                              size: isHovered ? 32 : 24,
                             ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              targetName,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isHovered
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isHovered
+                                    ? dest['color'] as Color
+                                    : Colors.grey.shade700,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

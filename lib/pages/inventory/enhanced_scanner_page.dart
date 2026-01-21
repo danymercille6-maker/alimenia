@@ -1,4 +1,4 @@
-// enhanced_scanner_page.dart - Scanner amélioré avec codes-barres, factures et images
+// enhanced_scanner_page.dart - Scanner amélioré avec codes-barres et images
 
 import 'dart:convert';
 
@@ -13,8 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/modern_theme.dart';
 import '../../theme/app_theme.dart';
 import '../../app_localizations.dart';
-import '../../services/price_history_service.dart';
-import '../../services/grocery_cost_service.dart' show GroceryStore, Province, GroceryCostService;
+import '../../services/firestore_service.dart';
 import 'base_storage_page.dart'; // Pour utiliser la classe Ingredient
 import 'ingredient_categories.dart'; // Pour CategoryManager
 
@@ -30,6 +29,7 @@ class _EnhancedScannerPageState extends State<EnhancedScannerPage>
   final MobileScannerController _barcodeController = MobileScannerController();
   XFile? _selectedImage;
   final ImagePicker _imagePicker = ImagePicker();
+  final FirestoreService _firestoreService = FirestoreService();
   
   bool _isProcessing = false;
   String _statusMessage = AppLocalizations.instance.readyToScan;
@@ -42,7 +42,7 @@ class _EnhancedScannerPageState extends State<EnhancedScannerPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -130,40 +130,6 @@ class _EnhancedScannerPageState extends State<EnhancedScannerPage>
     return 'unité';
   }
 
-  // Scanner une facture (image avec OCR)
-  Future<void> _scanReceipt() async {
-    final image = await _imagePicker.pickImage(source: ImageSource.camera);
-    if (image == null) return;
-
-    setState(() {
-      _selectedImage = image;
-      _isProcessing = true;
-      _statusMessage = AppLocalizations.instance.analyzingReceipt;
-    });
-
-    HapticFeedback.mediumImpact();
-
-    try {
-      // Utiliser Gemini Vision pour analyser la facture
-      final products = await _analyzeReceiptWithAI(image);
-      
-      setState(() {
-        _isProcessing = false;
-      });
-
-      if (products.isNotEmpty) {
-        _showReceiptProductsDialog(products);
-      } else {
-        _showErrorDialog('Aucun produit détecté sur la facture. Veuillez réessayer avec une image plus claire.');
-      }
-    } catch (e) {
-      setState(() {
-        _isProcessing = false;
-      });
-      _showErrorDialog('Erreur lors de l\'analyse de la facture: ${e.toString()}');
-    }
-  }
-
   // Scanner une image depuis la galerie
   Future<void> _scanImageFromGallery() async {
     final image = await _imagePicker.pickImage(source: ImageSource.gallery);
@@ -202,11 +168,10 @@ class _EnhancedScannerPageState extends State<EnhancedScannerPage>
           'name': item['name'] ?? 'Produit non identifié',
           'quantity': (item['quantity'] ?? 1.0).toDouble(),
           'unit': item['unit'] ?? 'pièce(s)',
-          'price': null, // Pas de prix pour une photo
         }).toList();
-        
-        // Afficher le dialogue avec plusieurs produits (comme pour les factures)
-        _showReceiptProductsDialog(products);
+
+        // Afficher le dialogue avec plusieurs produits
+        _showDetectedProductsDialog(products);
       } else if (result.containsKey('product_name')) {
         // Format ancien (un seul produit) - pour compatibilité
         setState(() {
@@ -608,7 +573,7 @@ INTERDIT : Ne pas utiliser de format texte comme "name X quantity Y". Tu DOIS ut
         
         debugPrint('✅ ${items.length} produit(s) identifié(s) dans l\'image');
         
-        // Convertir en format compatible avec _showReceiptProductsDialog
+        // Convertir en format compatible avec _showDetectedProductsDialog
         final products = items.map((item) {
           final itemMap = item is Map<String, dynamic> ? item : item as Map;
           final detectedCategory = itemMap['category'] as String?;
@@ -620,7 +585,6 @@ INTERDIT : Ne pas utiliser de format texte comme "name X quantity Y". Tu DOIS ut
             'unit': itemMap['unit'] ?? itemMap['detected_unit'] ?? 'pièce(s)',
             'category': detectedCategory, // Catégorie détectée par l'IA
             'storage': detectedStorage, // Stockage détecté par l'IA
-            'price': null, // Pas de prix pour une photo de frigo
           };
         }).toList();
         
@@ -631,171 +595,6 @@ INTERDIT : Ne pas utiliser de format texte comme "name X quantity Y". Tu DOIS ut
     } catch (e) {
       debugPrint('Erreur reconnaissance produit: $e');
       rethrow;
-    }
-  }
-
-  // Analyser une facture avec Gemini Vision
-  Future<List<Map<String, dynamic>>> _analyzeReceiptWithAI(XFile imageFile) async {
-    try {
-      final imageBase64 = await _imageToBase64(imageFile);
-      final mimeType = imageFile.path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-      
-      // Récupérer la clé API depuis .env ou utiliser la valeur par défaut
-      final geminiApiKey = dotenv.env['GEMINI_API_KEY'] ?? 'AIzaSyCaOs259kb5xQNjs2zsIkE2-Srcx5Z3e5Q';
-      
-      if (geminiApiKey.isEmpty) {
-        throw Exception('Clé API Gemini non configurée. Veuillez ajouter GEMINI_API_KEY dans le fichier .env');
-      }
-      
-      // Debug: Afficher les 4 premiers caractères de la clé API
-      debugPrint('🔑 Clé utilisée (4 premiers caractères) : ${geminiApiKey.substring(0, 4)}...');
-      
-      // Utiliser la même URL que le générateur de recettes (gemini-1.5-flash)
-      final endpoints = [
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent',
-      ];
-      
-      for (final endpoint in endpoints) {
-        final prompt = '''Analyse cette image de facture/reçu d'épicerie et extrais TOUS les produits alimentaires avec leurs PRIX, CATÉGORIES et STOCKAGE.
-
-INSTRUCTIONS STRICTES:
-1. Liste TOUS les produits alimentaires visibles sur la facture
-2. Pour chaque produit, détecte:
-   - Le nom du produit
-   - Le PRIX (en dollars canadiens, ex: 4.99)
-   - La quantité et l'unité si visibles
-   - La CATÉGORIE appropriée (voir liste ci-dessous)
-   - Le STOCKAGE approprié : "ingredients_frigo", "ingredients_gardemanger", ou "ingredients_epices"
-3. Détecte aussi:
-   - Le nom du magasin (ex: Provigo, Metro, IGA, Maxi, Super C, etc.)
-   - La date d'achat (si visible sur la facture)
-4. Ignore les totaux, taxes, et informations non-alimentaires
-
-📋 CATÉGORIES ET STOCKAGE (IDENTIQUES AU PROMPT DES IMAGES) :
-- PRODUITS EN CONSERVE/BOÎTE/CANNE → "ingredients_gardemanger" avec catégorie "conserves"
-- PRODUITS FRAIS → "ingredients_frigo" avec catégorie appropriée (fruits_legumes, viandes_poissons, produits_laitiers_oeufs, etc.)
-- CÉRÉALES/PÂTES secs → "ingredients_gardemanger" avec catégorie "cereales_pates"
-- ÉPICES → "ingredients_epices" avec catégorie appropriée (epices_douces, epices_fortes, herbes, melanges)
-
-⚠️ CRITIQUE - FORMAT DE RÉPONSE OBLIGATOIRE :
-Tu DOIS répondre UNIQUEMENT avec un objet JSON valide, sans aucun texte avant ou après.
-Ne mets PAS de texte explicatif, ne mets PAS de markdown, ne mets PAS de commentaires.
-Juste le JSON brut, rien d'autre.
-
-Format JSON EXACT à utiliser :
-{
-  "store": "nom du magasin ou null si non détecté",
-  "date": "YYYY-MM-DD ou null si non détecté",
-  "items": [
-    {
-      "name": "nom du produit",
-      "price": prix_en_dollars,
-      "quantity": nombre,
-      "unit": "unité",
-      "category": "id_de_catégorie",
-      "storage": "ingredients_frigo" ou "ingredients_gardemanger" ou "ingredients_epices"
-    }
-  ]
-}
-
-Exemple de réponse:
-{
-  "store": "Provigo",
-  "date": "2024-01-15",
-  "items": [
-    {"name": "Lait 2%", "price": 5.99, "quantity": 2.0, "unit": "L", "category": "produits_laitiers_oeufs", "storage": "ingredients_frigo"},
-    {"name": "Soupe tomate en conserve", "price": 3.49, "quantity": 2.0, "unit": "canne(s)", "category": "conserves", "storage": "ingredients_gardemanger"},
-    {"name": "Petits pois en conserve", "price": 2.99, "quantity": 1.0, "unit": "boîte(s)", "category": "conserves", "storage": "ingredients_gardemanger"}
-  ]
-}
-
-INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le format JSON ci-dessus avec "category" et "storage" pour CHAQUE produit.''';
-
-        final response = await http.post(
-          Uri.parse('$endpoint?key=$geminiApiKey'),
-          headers: {'Content-Type': 'application/json; charset=utf-8'},
-          body: jsonEncode({
-            'contents': [
-              {
-                'parts': [
-                  {'text': prompt},
-                  {
-                    'inline_data': {
-                      'mime_type': mimeType,
-                      'data': imageBase64,
-                    },
-                  },
-                ],
-              },
-            ],
-            'generationConfig': {
-              'temperature': 0.1,
-              'maxOutputTokens': 2000,
-            },
-          }),
-        );
-
-        // Log de la réponse pour déboguer
-        debugPrint('🔍 Réponse API Facture - Status: ${response.statusCode}');
-        debugPrint('🔍 Endpoint utilisé: $endpoint');
-        
-        if (response.statusCode != 200) {
-          debugPrint('❌ ERREUR GOOGLE DÉTAILLÉE : ${response.body}');
-          try {
-            final errorData = json.decode(response.body);
-            final errorMessage = errorData['error']?['message'] ?? 'Erreur API inconnue';
-            throw Exception('Erreur API (${response.statusCode}): $errorMessage');
-          } catch (e) {
-            throw Exception('Erreur API (${response.statusCode}): ${response.body}');
-          }
-        }
-        
-        final data = json.decode(response.body);
-        debugPrint('✅ Données facture reçues');
-        
-        final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] ?? '';
-        debugPrint('📝 Texte extrait (facture): ${text.substring(0, text.length > 300 ? 300 : text.length)}');
-        
-        if (text.isEmpty) {
-          throw Exception('Réponse API vide - aucun texte retourné par Gemini');
-        }
-        
-        // Extraire le JSON object de la réponse (pattern amélioré)
-        final jsonMatch = RegExp(r'\{[\s\S]*?\}').firstMatch(text);
-        if (jsonMatch == null) {
-          debugPrint('⚠️ Impossible d\'extraire JSON de la réponse facture');
-          throw Exception('Format de réponse invalide - JSON non trouvé');
-        }
-        
-        final receiptData = json.decode(jsonMatch.group(0)!) as Map<String, dynamic>;
-        final items = receiptData['items'] as List? ?? [];
-        debugPrint('✅ ${items.length} produits extraits de la facture');
-        
-        if (items.isEmpty) {
-          debugPrint('⚠️ Aucun produit dans la facture');
-        }
-        
-        return items.map((p) {
-          final detectedCategory = p['category'] as String?;
-          final detectedStorage = p['storage'] as String?;
-          return {
-            'name': p['name'] ?? 'Produit inconnu',
-            'price': (p['price'] ?? 0.0).toDouble(),
-            'quantity': (p['quantity'] ?? 1.0).toDouble(),
-            'unit': p['unit'] ?? 'pièce(s)',
-            'category': detectedCategory, // Catégorie détectée par l'IA
-            'storage': detectedStorage, // Stockage détecté par l'IA
-            'store': receiptData['store'],
-            'date': receiptData['date'],
-          };
-        }).toList();
-      }
-      
-      throw Exception('Aucun endpoint disponible');
-    } catch (e, stackTrace) {
-      debugPrint('❌ Erreur analyse facture: $e');
-      debugPrint('❌ Stack trace: $stackTrace');
-      rethrow; // Re-lancer l'erreur pour qu'elle soit affichée à l'utilisateur
     }
   }
 
@@ -812,6 +611,26 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
             child: const Text('OK'),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showDetectedProductsDialog(List<Map<String, dynamic>> products) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => _DetectedProductsDialog(
+        products: products,
+        parentContext: context,
+        saveProductFunc: _saveProduct,
+        onSave: (productName, quantity, unit, storageKey, detectedCategory) {
+          _saveProduct(
+            productName,
+            quantity,
+            unit,
+            storageKey,
+            detectedCategory: detectedCategory,
+          );
+        },
       ),
     );
   }
@@ -842,77 +661,6 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
       });
       _barcodeController.start();
     });
-  }
-
-  // Afficher le dialogue des produits de facture OU de photo de frigo
-  void _showReceiptProductsDialog(List<Map<String, dynamic>> products) async {
-    // Extraire les informations de la facture (magasin, date) du premier produit
-    final firstProduct = products.isNotEmpty ? products.first : null;
-    final storeName = firstProduct?['store'] as String?;
-    final dateStr = firstProduct?['date'] as String?;
-    
-    // Vérifier si on a des prix (facture) ou pas (photo de frigo)
-    final hasPrices = products.any((p) => p['price'] != null && p['price'] > 0);
-    
-    // Détecter le magasin et la province (uniquement si on a des prix/facture)
-    if (hasPrices && storeName != null) {
-      final prefs = await SharedPreferences.getInstance();
-      final provinceStr = prefs.getString('selected_province') ?? 'quebec';
-      final province = GroceryCostService.provinceFromString(provinceStr) ?? Province.quebec;
-      
-      GroceryStore? store;
-      // Essayer de détecter le magasin depuis le nom
-      final storeNameLower = storeName.toLowerCase();
-      if (storeNameLower.contains('provigo')) {
-        store = GroceryStore.provigo;
-      } else if (storeNameLower.contains('maxi')) {
-        store = GroceryStore.maxi;
-      } else if (storeNameLower.contains('super c') || storeNameLower.contains('superc')) {
-        store = GroceryStore.superC;
-      } else if (storeNameLower.contains('iga')) {
-        store = GroceryStore.iga;
-      } else if (storeNameLower.contains('metro')) {
-        store = GroceryStore.metro;
-      } else if (storeNameLower.contains('walmart')) {
-        store = GroceryStore.walmart;
-      } else if (storeNameLower.contains('costco')) {
-        store = GroceryStore.costco;
-      }
-      
-      // Générer un ID unique pour cette facture
-      final receiptId = DateTime.now().millisecondsSinceEpoch.toString();
-      
-      // Enregistrer les prix dans l'historique (uniquement si on a des prix)
-      final itemsToRecord = products.where((p) => p['price'] != null && p['price'] > 0).map((p) => {
-        'name': p['name'] as String,
-        'price': p['price'] as double,
-        'quantity': p['quantity'] != null ? '${p['quantity']} ${p['unit']}' : null,
-        'store': store ?? GroceryStore.generic,
-        'province': province,
-        'date': dateStr,
-      }).toList();
-      
-      if (itemsToRecord.isNotEmpty) {
-        await PriceHistoryService.recordPricesFromReceipt(
-          items: itemsToRecord,
-          receiptId: receiptId,
-        );
-      }
-    }
-    
-    showDialog(
-      context: context,
-      builder: (dialogContext) => _ReceiptProductsDialog(
-        products: products,
-        storeName: hasPrices ? storeName : null, // Ne pas afficher le nom du magasin si pas de prix
-        dateStr: hasPrices ? dateStr : null, // Ne pas afficher la date si pas de prix
-        parentContext: context, // Passer le contexte de la page principale
-        saveProductFunc: _saveProduct, // Passer la fonction de sauvegarde avec paramètre silent
-        onSave: (productName, quantity, unit, storageKey, detectedCategory) {
-          _saveProduct(productName, quantity, unit, storageKey, detectedCategory: detectedCategory);
-        },
-      ),
-    );
   }
 
   // Sauvegarder le produit dans l'inventaire avec le format Ingredient complet
@@ -974,6 +722,10 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
     final productEntry = jsonEncode(ingredientJson);
     currentList.add(productEntry);
     await prefs.setStringList(storageKey, currentList);
+    await _firestoreService.addIngredient('user_test_1', {
+      ...ingredientJson,
+      'storageKey': storageKey,
+    });
 
     if (!silent && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1018,7 +770,6 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
                   unselectedLabelColor: ModernColors.textSecondary,
                   tabs: const [
                     Tab(icon: Icon(Icons.qr_code_scanner), text: 'Code-barres'),
-                    Tab(icon: Icon(Icons.receipt_long), text: 'Facture'),
                     Tab(icon: Icon(Icons.image), text: 'Image'),
                   ],
                 ),
@@ -1041,7 +792,6 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
                       controller: _tabController,
                       children: [
                         _buildBarcodeScanner(),
-                        _buildReceiptScanner(),
                         _buildImageScanner(),
                       ],
                     ),
@@ -1126,136 +876,6 @@ INTERDIT : Ne pas utiliser de format texte. Tu DOIS utiliser uniquement le forma
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildReceiptScanner() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          GlassmorphismCard(
-            child: Column(
-              children: [
-                Icon(
-                  Icons.receipt_long_rounded,
-                  size: 64,
-                  color: Theme.of(context).colorScheme.primary, // Couleur primaire du thème
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Scanner une facture',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: ModernColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Prenez une photo de votre facture pour extraire automatiquement les produits et leurs quantités',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: ModernColors.textSecondary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                GradientButton(
-                  text: 'PRENDRE UNE PHOTO',
-                  icon: Icons.camera_alt_rounded,
-                  onPressed: _isProcessing ? null : _scanReceipt,
-                  foregroundColor: Colors.white, // Texte et icône blancs
-                ),
-              ],
-            ),
-          ),
-          if (_selectedImage != null) ...[
-            const SizedBox(height: 20),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: _buildImageFromXFile(
-                    _selectedImage!,
-                    height: 200,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                if (_isProcessing)
-                  Container(
-                    height: 200,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          _statusMessage,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'L\'IA analyse votre image...',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.white70,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ] else if (_isProcessing) ...[
-            const SizedBox(height: 30),
-            GlassmorphismCard(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    const CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(ModernColors.primary),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      _statusMessage,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: ModernColors.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'L\'IA analyse votre image...',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: ModernColors.textSecondary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
@@ -1623,29 +1243,25 @@ class _ProductConfirmationDialogState extends State<_ProductConfirmationDialog> 
   }
 }
 
-// Dialogue pour les produits de facture
-class _ReceiptProductsDialog extends StatefulWidget {
+// Dialogue pour les produits détectés (image)
+class _DetectedProductsDialog extends StatefulWidget {
   final List<Map<String, dynamic>> products;
-  final String? storeName;
-  final String? dateStr;
   final Function(String, double, String, String, String?) onSave;
   final BuildContext parentContext; // Contexte de la page principale pour afficher les messages
   final Future<bool> Function(String, double, String, String, {String? detectedCategory, bool silent}) saveProductFunc; // Fonction de sauvegarde avec paramètre silent
 
-  const _ReceiptProductsDialog({
+  const _DetectedProductsDialog({
     required this.products,
-    this.storeName,
-    this.dateStr,
     required this.onSave,
     required this.parentContext,
     required this.saveProductFunc,
   });
 
   @override
-  State<_ReceiptProductsDialog> createState() => _ReceiptProductsDialogState();
+  State<_DetectedProductsDialog> createState() => _DetectedProductsDialogState();
 }
 
-class _ReceiptProductsDialogState extends State<_ReceiptProductsDialog> {
+class _DetectedProductsDialogState extends State<_DetectedProductsDialog> {
   // Map pour stocker la sélection de stockage de chaque produit (index -> storageKey)
   // Par défaut, utilise le storage détecté par l'IA, mais peut être modifié par l'utilisateur
   final Map<int, String> _storageSelections = {};
@@ -1800,71 +1416,12 @@ class _ReceiptProductsDialogState extends State<_ReceiptProductsDialog> {
                     color: ModernColors.textPrimary,
                   ),
                 ),
-                if (widget.storeName != null || widget.dateStr != null) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (widget.storeName != null) ...[
-                        Icon(Icons.store, size: 16, color: ModernColors.textSecondary),
-                        const SizedBox(width: 4),
-                        Text(
-                          widget.storeName!,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: ModernColors.textSecondary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                      if (widget.storeName != null && widget.dateStr != null)
-                        Text(' • ', style: TextStyle(color: ModernColors.textSecondary)),
-                      if (widget.dateStr != null) ...[
-                        Icon(Icons.calendar_today, size: 16, color: ModernColors.textSecondary),
-                        const SizedBox(width: 4),
-                        Text(
-                          widget.dateStr!,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: ModernColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  // Afficher le message "Prix enregistrés" uniquement si on a des prix (facture)
-                  if (widget.storeName != null) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: ModernColors.success.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.check_circle, size: 16, color: ModernColors.success),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Prix enregistrés dans l\'historique',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: ModernColors.success,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
                 const SizedBox(height: 20),
                 ...widget.products.asMap().entries.map((entry) {
                   final index = entry.key;
                   final product = entry.value;
                   final currentStorage = _storageSelections[index] ?? 'ingredients_frigo';
-                  return _ReceiptProductItem(
+                  return _DetectedProductItem(
                     product: product,
                     index: index,
                     selectedStorage: currentStorage,
@@ -1893,14 +1450,14 @@ class _ReceiptProductsDialogState extends State<_ReceiptProductsDialog> {
   }
 }
 
-class _ReceiptProductItem extends StatelessWidget {
+class _DetectedProductItem extends StatelessWidget {
   final Map<String, dynamic> product;
   final int index;
   final String selectedStorage;
   final Function(String) onStorageChanged;
   final Function(String, double, String, String, String?) onSave;
 
-  const _ReceiptProductItem({
+  const _DetectedProductItem({
     required this.product,
     required this.index,
     required this.selectedStorage,
@@ -2043,18 +1600,6 @@ class _ReceiptProductItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              // Prix (si disponible)
-              if (product['price'] != null && product['price'] > 0) ...[
-                const SizedBox(width: 12),
-                Text(
-                  '\$${product['price'].toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: ModernColors.primary,
-                  ),
-                ),
-              ],
             ],
           ),
           

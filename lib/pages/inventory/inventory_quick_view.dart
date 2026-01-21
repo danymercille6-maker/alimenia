@@ -59,7 +59,10 @@ class InventoryQuickView extends StatelessWidget {
                     final prefs = snapshot.data!;
                     final frigoItems = _loadItems(prefs, 'ingredients_frigo');
                     final gardeMangerItems = _loadItems(prefs, 'ingredients_gardemanger');
-                    final epicesItems = _loadItems(prefs, 'epices');
+                    final epicesItems = [
+                      ..._loadItems(prefs, 'ingredients_epices'),
+                      ..._loadItems(prefs, 'epices'),
+                    ];
 
                     return SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
@@ -98,7 +101,7 @@ class InventoryQuickView extends StatelessWidget {
                             Icons.grass_rounded,
                             ModernColors.success,
                             epicesItems,
-                            'epices',
+                            'ingredients_epices',
                           ),
                           
                           const SizedBox(height: 20),

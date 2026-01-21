@@ -73,7 +73,7 @@ Objectif : comprendre **ce que tu vois**, **ce que tu peux faire**, et **quelles
 - **Données utilisées** : `SharedPreferences` (liste d’items en JSON).
 
 ## Scanner intelligent — `pages/inventory/enhanced_scanner_page.dart`
-- **À quoi ça sert** : scanner **codes‑barres**, **factures**, **images**.
+- **À quoi ça sert** : scanner **codes‑barres**, **images**.
 - **Ce qu’on voit** : onglets scanner, état du scan, résultats.
 - **Ce qu’on peut faire** : scanner un produit, récupérer ses infos, l’ajouter à l’inventaire.
 - **Données utilisées** : Open Food Facts + inventaire local.

@@ -1,5 +1,6 @@
 ﻿// enhanced_home_page.dart - Écran d'accueil amélioré avec animations WOW
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +18,7 @@ import 'settings_page.dart';
 import 'pages/nutrition/meal_selection_page.dart';
 import 'pages/recipes/excluded_ingredients_page.dart';
 import 'pages/guides/page_guide_widget.dart';
+import 'services/firestore_service.dart';
 
 class EnhancedHomePage extends StatefulWidget {
   const EnhancedHomePage({super.key});
@@ -32,6 +34,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
   late AnimationController _fadeController;
   late Animation<Offset> _slideAnimation;
   late Animation<double> _fadeAnimation;
+  final FirestoreService _firestoreService = FirestoreService();
+  static const String _inventoryUserId = 'user_test_1';
   
   // Clé pour forcer la reconstruction du FutureBuilder du nombre d'ingrédients
   int _refreshKey = 0;
@@ -179,22 +183,45 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                         const SizedBox(height: 24),
 
                         // Métadonnées
-                        FutureBuilder<int>(
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                           key: ValueKey('ingredients_count_$_refreshKey'),
-                          future: _getTotalIngredientsCount(),
+                          stream: _firestoreService
+                              .getInventoryStream(_inventoryUserId),
                           builder: (context, snapshot) {
-                            final totalCount = snapshot.data ?? 0;
-                            return Text(
-                              (isFrench
-                                      ? 'INGRÉDIENTS DISPONIBLES'
-                                      : 'INGREDIENTS AVAILABLE') +
-                                  ': $totalCount',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black54,
-                                letterSpacing: 1.2,
-                              ),
+                            final docs = snapshot.data?.docs ?? [];
+                            if (docs.isNotEmpty) {
+                              final totalCount = docs.length;
+                              return Text(
+                                (isFrench
+                                        ? 'INGRÉDIENTS DISPONIBLES'
+                                        : 'INGREDIENTS AVAILABLE') +
+                                    ': $totalCount',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black54,
+                                  letterSpacing: 1.2,
+                                ),
+                              );
+                            }
+                            return FutureBuilder<Map<String, int>>(
+                              future: _getLocalInventoryCounts(),
+                              builder: (context, localSnapshot) {
+                                final totalCount =
+                                    localSnapshot.data?['total'] ?? 0;
+                                return Text(
+                                  (isFrench
+                                          ? 'INGRÉDIENTS DISPONIBLES'
+                                          : 'INGREDIENTS AVAILABLE') +
+                                      ': $totalCount',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black54,
+                                    letterSpacing: 1.2,
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),
@@ -243,19 +270,6 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
         ),
       ),
     );
-  }
-
-
-  Future<int> _getTotalIngredientsCount() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final fridge = prefs.getStringList('ingredients_frigo') ?? [];
-      final pantry = prefs.getStringList('ingredients_gardemanger') ?? [];
-      final spices = prefs.getStringList('ingredients_epices') ?? [];
-      return fridge.length + pantry.length + spices.length;
-    } catch (e) {
-      return 0;
-    }
   }
 
 
@@ -482,9 +496,9 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
           height: 1,
         ),
         const SizedBox(height: 20),
-        FutureBuilder<SharedPreferences>(
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           key: ValueKey('inventory_section_$_refreshKey'),
-          future: SharedPreferences.getInstance(),
+          stream: _firestoreService.getInventoryStream(_inventoryUserId),
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
               return const Center(
@@ -495,64 +509,107 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
               );
             }
 
-            final prefs = snapshot.data!;
-            final frigoItems = _loadInventoryItems(prefs, 'ingredients_frigo');
-            final gardeMangerItems = _loadInventoryItems(prefs, 'ingredients_gardemanger');
-            final epicesItems = _loadInventoryItems(prefs, 'ingredients_epices');
+            final docs = snapshot.data?.docs ?? [];
+            if (docs.isEmpty) {
+              return FutureBuilder<Map<String, int>>(
+                future: _getLocalInventoryCounts(),
+                builder: (context, localSnapshot) {
+                  final counts = localSnapshot.data ?? const {};
+                  final frigoCount = counts['frigo'] ?? 0;
+                  final gardeMangerCount = counts['garde'] ?? 0;
+                  final epicesCount = counts['epices'] ?? 0;
+                  return _buildInventoryCountsContainer(
+                    context,
+                    isFrench,
+                    frigoCount,
+                    gardeMangerCount,
+                    epicesCount,
+                  );
+                },
+              );
+            }
 
-            return Container(
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: Colors.black87,
-                  width: 1,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildInventoryItem(
-                      context,
-                      isFrench ? 'Frigo' : 'Fridge',
-                      Icons.kitchen_rounded,
-                      AppTheme.chicAccent,
-                      frigoItems,
-                      'ingredients_frigo',
-                    ),
-                    const Divider(
-                      thickness: 1,
-                      color: Colors.black54,
-                      height: 1,
-                    ),
-                    _buildInventoryItem(
-                      context,
-                      isFrench ? 'Garde-Manger' : 'Pantry',
-                      Icons.inventory_2_rounded,
-                      AppTheme.chicAccent,
-                      gardeMangerItems,
-                      'ingredients_gardemanger',
-                    ),
-                    const Divider(
-                      thickness: 1,
-                      color: Colors.black54,
-                      height: 1,
-                    ),
-                    _buildInventoryItem(
-                      context,
-                      isFrench ? 'Épices' : 'Spices',
-                      Icons.grass_rounded,
-                      AppTheme.chicAccent,
-                      epicesItems,
-                      'ingredients_epices',
-                    ),
-                  ],
-                ),
-              ),
+            int countForStorage(String storageKey) {
+              return docs.where((doc) {
+                final data = doc.data();
+                final docStorage = data['storageKey'] as String?;
+                return docStorage == null || docStorage == storageKey;
+              }).length;
+            }
+
+            final frigoCount = countForStorage('ingredients_frigo');
+            final gardeMangerCount = countForStorage('ingredients_gardemanger');
+            final epicesCount = countForStorage('ingredients_epices');
+
+            return _buildInventoryCountsContainer(
+              context,
+              isFrench,
+              frigoCount,
+              gardeMangerCount,
+              epicesCount,
             );
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildInventoryCountsContainer(
+    BuildContext context,
+    bool isFrench,
+    int frigoCount,
+    int gardeMangerCount,
+    int epicesCount,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: Colors.black87,
+          width: 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildInventoryItem(
+              context,
+              isFrench ? 'Frigo' : 'Fridge',
+              Icons.kitchen_rounded,
+              AppTheme.chicAccent,
+              frigoCount,
+              'ingredients_frigo',
+            ),
+            const Divider(
+              thickness: 1,
+              color: Colors.black54,
+              height: 1,
+            ),
+            _buildInventoryItem(
+              context,
+              isFrench ? 'Garde-Manger' : 'Pantry',
+              Icons.inventory_2_rounded,
+              AppTheme.chicAccent,
+              gardeMangerCount,
+              'ingredients_gardemanger',
+            ),
+            const Divider(
+              thickness: 1,
+              color: Colors.black54,
+              height: 1,
+            ),
+            _buildInventoryItem(
+              context,
+              isFrench ? 'Épices' : 'Spices',
+              Icons.grass_rounded,
+              AppTheme.chicAccent,
+              epicesCount,
+              'ingredients_epices',
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -561,7 +618,7 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
     String title,
     IconData icon,
     Color color,
-    List<String> items,
+    int count,
     String storageKey,
   ) {
     final isFrench = AppLocalizations.instance.isFrench;
@@ -610,8 +667,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                     const SizedBox(height: 4),
                     Text(
                       isFrench
-                          ? '${items.length} ARTICLE${items.length > 1 ? 'S' : ''}'
-                          : '${items.length} ITEM${items.length > 1 ? 'S' : ''}',
+                          ? '$count ARTICLE${count > 1 ? 'S' : ''}'
+                          : '$count ITEM${count > 1 ? 'S' : ''}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.normal,
@@ -629,8 +686,18 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
     );
   }
 
-  List<String> _loadInventoryItems(SharedPreferences prefs, String key) {
-    return prefs.getStringList(key) ?? [];
+  Future<Map<String, int>> _getLocalInventoryCounts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final frigo = prefs.getStringList('ingredients_frigo')?.length ?? 0;
+    final garde = prefs.getStringList('ingredients_gardemanger')?.length ?? 0;
+    final epices = (prefs.getStringList('ingredients_epices')?.length ?? 0) +
+        (prefs.getStringList('epices')?.length ?? 0);
+    return {
+      'frigo': frigo,
+      'garde': garde,
+      'epices': epices,
+      'total': frigo + garde + epices,
+    };
   }
 
   Widget _buildExcludedIngredientsSection(BuildContext context) {

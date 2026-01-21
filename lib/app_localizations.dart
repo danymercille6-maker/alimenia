@@ -298,7 +298,6 @@ class AppLocalizations extends ChangeNotifier {
   String get codeDetected => isFrench ? 'Code détecté: %s\nRecherche du produit...' : 'Code detected: %s\nSearching for product...';
   String get productFound => isFrench ? 'Produit trouvé !' : 'Product found!';
   String get productNotFound => isFrench ? 'Produit non trouvé. Essayez de scanner à nouveau.' : 'Product not found. Try scanning again.';
-  String get analyzingReceipt => isFrench ? 'Analyse de la facture en cours...' : 'Analyzing receipt...';
   String get analyzingImage => isFrench ? 'Analyse de l\'image en cours...' : 'Analyzing image...';
   String get unnamedProduct => isFrench ? 'Produit non nommé' : 'Unnamed product';
   

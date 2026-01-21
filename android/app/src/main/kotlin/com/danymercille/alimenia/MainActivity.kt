@@ -1,4 +1,4 @@
-package com.example.untitled1_alimentia
+package com.danymercille.alimenia
 
 import io.flutter.embedding.android.FlutterActivity
 

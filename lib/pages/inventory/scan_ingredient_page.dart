@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/firestore_service.dart';
+
 // Cette page gère la navigation et l'interaction avec la caméra/galerie
 class ScanIngredientPage extends StatefulWidget {
   const ScanIngredientPage({super.key});
@@ -16,12 +18,13 @@ class ScanIngredientPage extends StatefulWidget {
 class _ScanIngredientPageState extends State<ScanIngredientPage> {
   File? _image;
   final ImagePicker _picker = ImagePicker();
+  final FirestoreService _firestoreService = FirestoreService();
 
   // --- MAPPING DES CLÉS DE STOCKAGE ---
   final Map<String, String> _storageKeys = {
     'Frigo': 'ingredients_frigo',
     'Garde-Manger': 'ingredients_gardemanger',
-    'Épices': 'epices',
+    'Épices': 'ingredients_epices',
   };
 
   // 1. Fonction pour gérer la capture (Caméra seulement)
@@ -89,6 +92,12 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
 
     currentList.add(jsonEncode(entry));
     await prefs.setStringList(key, currentList);
+    await _firestoreService.addIngredient('user_test_1', {
+      ...entry,
+      'category': 'divers',
+      'userSelectedStorage': key,
+      'storageKey': key,
+    });
     _showMessage('"$ingredient" ajouté au $category !',
         Theme.of(context).colorScheme.primary);
   }

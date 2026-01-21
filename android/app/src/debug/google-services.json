@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "756365434937",
+    "project_id": "alimenia-4a228",
+    "storage_bucket": "alimenia-4a228.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:756365434937:android:5e1bb071bf65ae51416de8",
+        "android_client_info": {
+          "package_name": "com.danymercille.alimenia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxLNW4pAnATTFClZoIgiWrAeNaHfRwGKk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:756365434937:android:250136e97d8f91d8416de8",
+        "android_client_info": {
+          "package_name": "com.example.untitled1_alimentia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxLNW4pAnATTFClZoIgiWrAeNaHfRwGKk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
