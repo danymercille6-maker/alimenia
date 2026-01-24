@@ -14,6 +14,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app_localizations.dart';
 import 'firebase_options.dart';
+import 'theme.dart' as NewTheme;
 import 'auth/login_page.dart';
 import 'auth/registration_page.dart';
 import 'enhanced_home_page.dart';
@@ -428,8 +429,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (!_isInitialized) {
       return MaterialApp(
+        theme: NewTheme.AppTheme.lightTheme,
         home: Scaffold(
-          backgroundColor: AppTheme.background,
+          backgroundColor: NewTheme.AppTheme.backgroundColor,
           body: const Center(
             child: CircularProgressIndicator(),
           ),
@@ -450,7 +452,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.darkChicTheme,
+      theme: NewTheme.AppTheme.lightTheme,
       home: const EnhancedHomePage(),
       routes: {
         '/login': (context) => const LoginPage(),

@@ -1230,7 +1230,7 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
             SnackBar(
               content:
                   Text('✅ "${item.name}" a été déplacé vers le $destinationName'),
-              backgroundColor: Colors.blue,
+              backgroundColor: Theme.of(context).colorScheme.primary,
               duration: const Duration(seconds: 3),
             ),
           );
@@ -1283,7 +1283,7 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
           SnackBar(
             content:
                 Text('✅ "${item.name}" a été déplacé vers le $destinationName'),
-            backgroundColor: Colors.blue,
+            backgroundColor: Theme.of(context).colorScheme.primary,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -1294,7 +1294,7 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Erreur lors du déplacement: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: Theme.of(context).colorScheme.error,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -3057,13 +3057,17 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
       return const SizedBox.shrink();
     }
 
+    final colorScheme = theme.colorScheme;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(
+          color: colorScheme.outline,
+          width: 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3072,9 +3076,8 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
             AppLocalizations.instance.isFrench
                 ? 'Glisser ici pour déplacer :'
                 : 'Drag here to move:',
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey.shade700,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -3144,13 +3147,13 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                             vertical: 12, horizontal: 8),
                         decoration: BoxDecoration(
                           color: isHovered
-                              ? (dest['color'] as Color).withOpacity(0.3)
-                              : Colors.white,
+                              ? colorScheme.primaryContainer
+                              : colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: isHovered
-                                ? dest['color'] as Color
-                                : Colors.grey.shade300,
+                                ? colorScheme.primary
+                                : colorScheme.outline,
                             width: isHovered ? 2 : 1,
                           ),
                         ),
@@ -3160,21 +3163,20 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                             Icon(
                               dest['icon'] as IconData,
                               color: isHovered
-                                  ? dest['color'] as Color
-                                  : Colors.grey.shade600,
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
                               size: isHovered ? 32 : 24,
                             ),
                             const SizedBox(height: 4),
                             Text(
                               targetName,
-                              style: TextStyle(
-                                fontSize: 11,
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 fontWeight: isHovered
                                     ? FontWeight.bold
                                     : FontWeight.normal,
                                 color: isHovered
-                                    ? dest['color'] as Color
-                                    : Colors.grey.shade700,
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -3203,10 +3205,13 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
     final pageGuideType = _getPageGuideType();
 
     final scaffold = Scaffold(
-      backgroundColor: Colors.white, // Fond blanc pur
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
         centerTitle: false,
+        // Utiliser la couleur gris-bleu foncé (identique pour toutes les pages)
+        backgroundColor: const Color(0xFF2C3E50), // Gris-bleu foncé
+        foregroundColor: Colors.white,
         title: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(widget.title.toUpperCase()),
@@ -3266,10 +3271,11 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                   return Center(
                     child: Text(
                       widget.emptyMessage.toUpperCase(),
-                      style: const TextStyle(
-                          color: Colors.grey,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0),
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.0,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   );
@@ -3282,11 +3288,16 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
         ],
       ),
 
-      // BARRE DU BAS CARRÉE
+      // BARRE DU BAS - Style minimaliste
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Colors.black87, width: 2)),
-          color: Colors.white,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: theme.colorScheme.outline,
+              width: 1,
+            ),
+          ),
+          color: theme.colorScheme.surface,
         ),
         padding: const EdgeInsets.all(16),
         child: SafeArea(
@@ -3294,16 +3305,20 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  icon: const Icon(Icons.add, color: Colors.black87),
+                  icon: Icon(Icons.add, color: theme.colorScheme.primary),
                   label:
                       Text(AppLocalizations.instance.addManually.toUpperCase()),
                   onPressed: () => _showItemDialog(),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.black87,
-                    side: const BorderSide(color: Colors.black87, width: 2),
+                    foregroundColor: theme.colorScheme.primary,
+                    side: BorderSide(
+                      color: theme.colorScheme.primary,
+                      width: 1.5,
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 18),
-                    shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.zero), // BOUTON CARRÉ
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     textStyle: const TextStyle(
                         fontWeight: FontWeight.bold, letterSpacing: 1.0),
                   ),
@@ -3312,17 +3327,21 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
               const SizedBox(width: 16),
               Expanded(
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                  icon: Icon(
+                    Icons.qr_code_scanner,
+                    color: theme.colorScheme.onPrimary,
+                  ),
                   label:
                       Text(AppLocalizations.instance.scanButton.toUpperCase()),
                   onPressed: _startBarcodeScan,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black87,
-                    foregroundColor: Colors.white,
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     elevation: 0,
-                    shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.zero), // BOUTON CARRÉ
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     textStyle: const TextStyle(
                         fontWeight: FontWeight.bold, letterSpacing: 1.0),
                   ),

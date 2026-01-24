@@ -128,8 +128,9 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -165,7 +166,7 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
               ),
             ),
 
-            const Divider(height: 30, color: Color(0xFF3A3A3A)),
+            const Divider(height: 30),
 
             // B. Les Raccourcis Catégories (Grid pour une meilleure ergonomie)
             GridView.count(
@@ -220,7 +221,7 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
               ),
               const SizedBox(height: 10),
               ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(8),
                 child: Image.file(
                   _image!,
                   height: 200,
@@ -242,7 +243,7 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
         // Simuler le scan principal (Code-barres)
         _showMessage(
             'Scanner de Code-barres activé (mobile_scanner à intégrer).',
-            colorScheme.tertiary);
+            colorScheme.primary);
         // Ici, vous intègrerez la vraie logique avec le package mobile_scanner
       },
       icon: const Icon(Icons.qr_code_scanner, size: 28),
@@ -254,17 +255,17 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
         ),
       ),
       style: ElevatedButton.styleFrom(
-        backgroundColor: colorScheme.secondary, // Jaune/Ambre
-        foregroundColor: colorScheme.onSecondary, // Texte noir
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
         ),
-        elevation: 8,
+        elevation: 0, // Pas d'ombre
       ),
     );
   }
 
-  // Widget pour les cartes de catégorie (style MainApp)
+  // Widget pour les cartes de catégorie (style minimaliste)
   Widget _buildCategoryCard(
     BuildContext context, {
     required String title,
@@ -272,53 +273,49 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
     required Color color,
     required VoidCallback onTap,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return Card(
-      elevation: 4,
-      shadowColor: color.withOpacity(0.5),
+      elevation: 0, // Pas d'ombre
       margin: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: colorScheme.surface,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: color.withOpacity(0.3),
+                    width: 1,
                   ),
-                  child: Icon(icon, size: 36, color: color),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                  textAlign: TextAlign.center,
+                child: Icon(icon, size: 36, color: color),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Ouvrir la Caméra',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Ouvrir la Caméra',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
       ),
@@ -333,53 +330,49 @@ class _ScanIngredientPageState extends State<ScanIngredientPage> {
     required Color color,
     required VoidCallback onTap,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return Card(
-      elevation: 4,
-      shadowColor: color.withOpacity(0.5),
+      elevation: 0, // Pas d'ombre
       margin: EdgeInsets.zero,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: colorScheme.surface,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: color.withOpacity(0.3),
+                    width: 1,
                   ),
-                  child: Icon(icon, size: 36, color: color),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                  textAlign: TextAlign.center,
+                child: Icon(icon, size: 36, color: color),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Fonction à venir',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Fonction à venir',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
       ),

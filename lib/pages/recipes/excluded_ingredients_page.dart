@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app_localizations.dart';
-import '../../theme/modern_theme.dart';
 import '../guides/page_guide_widget.dart';
 
 class ExcludedIngredientsPage extends StatefulWidget {
@@ -62,6 +61,7 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
     // Vérifier si déjà présent
     if (_excludedIngredients.contains(trimmedIngredient)) {
       if (mounted) {
+        final theme = Theme.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -69,7 +69,7 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
                   ? 'Cet ingrédient est déjà dans la liste'
                   : 'This ingredient is already in the list',
             ),
-            backgroundColor: ModernColors.warning,
+            backgroundColor: theme.colorScheme.error,
           ),
         );
       }
@@ -85,16 +85,18 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
     await prefs.setStringList(_storageKey, _excludedIngredients);
 
     if (mounted) {
+      final theme = Theme.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.instance.ingredientAdded),
-          backgroundColor: ModernColors.success,
+          backgroundColor: theme.colorScheme.primary,
         ),
       );
     }
   }
 
   Future<void> _removeIngredient(String ingredient) async {
+    final theme = Theme.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -108,7 +110,7 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: ModernColors.error,
+              backgroundColor: theme.colorScheme.error,
               foregroundColor: Colors.white,
             ),
             child: Text(AppLocalizations.instance.delete),
@@ -131,7 +133,7 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.instance.ingredientRemoved),
-          backgroundColor: ModernColors.success,
+          backgroundColor: theme.colorScheme.primary,
         ),
       );
     }
@@ -179,41 +181,40 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.instance;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
     
     return PageGuideWidget(
       pageType: PageGuideType.excludedIngredients,
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(loc.excludedIngredients),
-        elevation: 0,
-      ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: ModernColors.backgroundGradient,
+        appBar: AppBar(
+          title: Text(loc.excludedIngredients),
+          elevation: 0,
         ),
-        child: SafeArea(
+        body: SafeArea(
           child: Column(
             children: [
               // Barre de recherche
               Padding(
                 padding: const EdgeInsets.all(20),
-                child: GlassmorphismCard(
-                  padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: loc.searchIngredient,
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded),
-                              onPressed: () {
-                                _searchController.clear();
-                              },
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                child: Card(
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: loc.searchIngredient,
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  _searchController.clear();
+                                },
+                              )
+                            : null,
                       ),
                     ),
                   ),
@@ -230,14 +231,13 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
                             Icon(
                               Icons.block_rounded,
                               size: 64,
-                              color: ModernColors.textSecondary,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(height: 16),
                             Text(
                               loc.noExcludedIngredients,
-                              style: TextStyle(
-                                fontSize: 18,
-                                color: ModernColors.textSecondary,
+                              style: textTheme.bodyLarge?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -248,33 +248,36 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
                         itemCount: _filteredIngredients.length,
                         itemBuilder: (context, index) {
                           final ingredient = _filteredIngredients[index];
-                          return GlassmorphismCard(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.block_rounded,
-                                  color: ModernColors.error,
-                                  size: 24,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    ingredient,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      color: ModernColors.textPrimary,
+                          return Card(
+                            elevation: 0,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.block_rounded,
+                                    color: colorScheme.error,
+                                    size: 24,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      ingredient,
+                                      style: textTheme.bodyLarge?.copyWith(
+                                        color: colorScheme.onSurface,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_rounded,
-                                    color: ModernColors.error,
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.delete_rounded,
+                                      color: colorScheme.error,
+                                    ),
+                                    onPressed: () => _removeIngredient(ingredient),
                                   ),
-                                  onPressed: () => _removeIngredient(ingredient),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -283,13 +286,13 @@ class _ExcludedIngredientsPageState extends State<ExcludedIngredientsPage> {
             ],
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddIngredientDialog,
-        backgroundColor: ModernColors.primary,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(loc.addIngredient),
-      ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _showAddIngredientDialog,
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          icon: const Icon(Icons.add_rounded),
+          label: Text(loc.addIngredient),
+        ),
       ),
     );
   }
