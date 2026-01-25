@@ -1,4 +1,4 @@
-// generateur_ia.dart - Version Professionnelle Complète
+﻿// generateur_ia.dart - Version Professionnelle Complète
 // Corrections : Architecture, Performance, Sécurité, UX, Option IA, Kapha
 
 import 'dart:convert';
@@ -19,12 +19,16 @@ import '../inventory/ingredient_categories.dart';
 import '../nutrition/meal_selection_page.dart';
 import '../../models/nutrition_database.dart';
 import '../../models/nutrition_model.dart';
+import '../../models/generated_recipe.dart';
 import '../../services/nutrition_service.dart';
 import '../../services/recipe_deduction_service.dart';
+import '../../services/inventory_service.dart';
 import '../shopping/shopping_list_page.dart';
+import 'recipe_result_page.dart';
 import '../guides/page_guide_widget.dart';
 import '../../services/recipe_feedback_manager.dart';
 import '../../services/preferences_learning_service.dart';
+import '../../services/ai_ingredient_enricher.dart';
 import 'diet_rules_engine.dart';
 
 // ═══════════════════════════════════════════════════════════════
@@ -1307,6 +1311,7 @@ class PromptBuilder {
     required int carbsGoal,
     required int fatsGoal,
     required bool isKaphaActive,
+    String complexityInstruction = '',
     String languageCode = 'fr',
     DietId? currentDiet, // ═══════════════════════════════════════════════════════════════
     // NOUVEAU : Paramètre explicite pour le régime (remplace le parsing depuis preferences)
@@ -1320,70 +1325,10 @@ class PromptBuilder {
     String userMemorySummary = '', // Mémoire à long terme des préférences utilisateur
     String styleMemorySummary = '', // Mémoire de style (textures, saveurs, méthodes)
     int solidIngredientsCount = 0, // Nombre d'ingrédients solides disponibles
+    required List<Map<String, dynamic>> mustUseIngredients, // Liste 1
+    required List<Map<String, dynamic>> availablePantry, // Liste 2
   }) {
-    // Construire la liste des ingrédients formatée
-    // IMPORTANT : Garder l'ordre de priorité (ingrédients passés dans l'ordre de priorité)
-    // Les ingrédients sont déjà dans l'ordre : prioritaires → obligatoires → additionnels
-    List<String> orderedIngredients = List.from(ingredients);
-    
-    // Séparer les ingrédients prioritaires (s'ils existent) pour les mettre en évidence
-    List<String> priorityInList = [];
-    List<String> otherIngredients = [];
-    
-    if (priorityIngredients.isNotEmpty) {
-      for (final ing in orderedIngredients) {
-        final ingLower = ing.toLowerCase();
-        final isPriority = priorityIngredients.any((priority) => 
-          ingLower.contains(priority.toLowerCase()) || 
-          priority.toLowerCase().contains(ingLower)
-        );
-        if (isPriority) {
-          priorityInList.add(ing);
-        } else {
-          otherIngredients.add(ing);
-        }
-      }
-      // Garder l'ordre : prioritaires en premier, puis autres dans l'ordre original
-      orderedIngredients = [...priorityInList, ...otherIngredients];
-    }
-    
-    String inventoryList = '';
-    if (ingredientCategories.isNotEmpty) {
-      // Grouper par catégorie (en gardant l'ordre de priorité)
-      Map<String, List<String>> byCategory = {};
-      for (final ingredient in orderedIngredients) {
-        final category = ingredientCategories[ingredient] ?? 'autres';
-        if (!byCategory.containsKey(category)) {
-          byCategory[category] = [];
-        }
-        byCategory[category]!.add(ingredient);
-      }
-      
-      // Garder l'ordre des catégories selon l'ordre des ingrédients (prioritaires en premier)
-      // Déterminer l'ordre des catégories selon l'ordre d'apparition des ingrédients
-      List<String> categoryOrder = [];
-      for (final ingredient in orderedIngredients) {
-        final category = ingredientCategories[ingredient] ?? 'autres';
-        if (!categoryOrder.contains(category)) {
-          categoryOrder.add(category);
-        }
-      }
-      
-      // Construire la liste formatée en respectant l'ordre
-      List<String> categorySections = [];
-      for (final category in categoryOrder) {
-        if (byCategory.containsKey(category)) {
-          final categoryName = _getCategoryDisplayName(category);
-          // Garder l'ordre des ingrédients dans chaque catégorie (priorité respectée)
-          final categoryIngredients = byCategory[category]!;
-          categorySections.add('   • $categoryName : ${categoryIngredients.join(', ')}');
-        }
-      }
-      inventoryList = categorySections.join('\n');
-    } else {
-      // Liste simple avec ordre de priorité respecté
-      inventoryList = orderedIngredients.map((ing) => '   • $ing').join('\n');
-    }
+    // Liste d'inventaire supprimée : remplacée par LISTE 1 / LISTE 2.
     
     // ═══════════════════════════════════════════════════════════════
     // CORRECTION : Utiliser le paramètre explicite currentDiet au lieu de parser preferences
@@ -1413,6 +1358,8 @@ class PromptBuilder {
     final excludedIngredientsList = excludedIngredients.isEmpty 
         ? 'Aucun' 
         : excludedIngredients.join(', ');
+    final mustUseJson = jsonEncode(mustUseIngredients);
+    final availablePantryJson = jsonEncode(availablePantry);
 
     // Extraire le niveau de cuisine depuis les préférences
     String cuisineLevel = 'Intermédiaire'; // Par défaut
@@ -1513,502 +1460,54 @@ class PromptBuilder {
         break;
     }
 
-    final languageInstruction = languageCode == 'en'
-        ? 'LANGUE DE RÉPONSE : ANGLAIS. Tous les champs texte (titre, description, instructions, suggestions) doivent être en anglais. Les clés JSON restent en français.'
-        : 'LANGUE DE RÉPONSE : FRANÇAIS.';
-
     return '''
-Tu es l'IA centrale, le cerveau d'Alimenia.
-
-${languageInstruction}
-
-HIÉRARCHIE DES RÈGLES (ORDRE DE PRIORITÉ ABSOLU) :
-
-1. SÉCURITÉ & SANTÉ : Les règles de digestion et les restrictions alimentaires (Diète choisie) passent AVANT TOUT.
-
-2. COHÉRENCE CULINAIRE : Si deux ingrédients de l'inventaire ne vont pas bien ensemble (ex: Thon + Œufs, Viande + Lait), NE LES MÉLANGE PAS. Choisis-en UN SEUL comme vedette et ignore l'autre. tu dois savoir les bon assemblages.
-
-3. UTILISATION DE L'INVENTAIRE : Utilise les ingrédients disponibles SEULEMENT s'ils respectent les règles 1 et 2.
-
-RAPPEL IMPORTANT : En Mode Libre, tu as le droit d'ignorer des ingrédients de l'inventaire s'ils créent un mauvais mélange. Mieux vaut une recette simple et digeste qu'un mélange "fourre-tout".
-
-🎯 OBJECTIF : Générer $numberOfRecipes recette(s) au format JSON.
-
-👑 HIÉRARCHIE DES RÈGLES (ORDRE D'IMPORTANCE) :
-
-1. SÉCURITÉ & ALLERGIES (Priorité Absolue)
-
-2. MODE D'INVENTAIRE : $inventoryMode ${inventoryMode == 'Strict' ? '(INTERDICTION TOTALE D\'AJOUTER DES INGRÉDIENTS NON LISTÉS)' : ''}
-
-3. RÈGLES DU RÉGIME : $regimeText (Non négociable)
-
-4. PRÉFÉRENCES UTILISATEUR
-
-${regimeText != 'Aucun' ? '''
-
-$specificDietRules
-
-?????? TU DOIS RESPECTER CES R�GLES � LA LETTRE. ??????
-
-''' : ''}
-
-CONTEXTE UTILISATEUR :
-
-- Type de repas : $mealType
-
-- Niveau : $cuisineLevel
-
-- Mode : $inventoryMode
-
-${inventoryMode == 'Strict' ? '''
-⚠️⚠️⚠️ MODE STRICT ACTIVÉ - TU NE PEUX UTILISER QUE LES INGRÉDIENTS LISTÉS CI-DESSOUS ⚠️⚠️⚠️
-
-🚫 INTERDIT ABSOLU D'AJOUTER DES INGRÉDIENTS NON LISTÉS CI-DESSOUS 🚫
-
-INVENTAIRE DISPONIBLE (UTILISE UNIQUEMENT CES INGRÉDIENTS) :
-
-$inventoryList
-
-⚠️ RAPPEL CRITIQUE : Si tu utilises un ingrédient qui n'est PAS dans cette liste, ta recette sera REJETÉE.
-''' : '''
-INVENTAIRE DISPONIBLE :
-
-$inventoryList
-'''}
-
-${solidIngredientsCount > 0 ? '''
-📊 STATISTIQUES INVENTAIRE :
-   - Nombre d'ingrédients solides disponibles : $solidIngredientsCount
-   - ⚠️ IMPORTANT : Tu DOIS utiliser au moins 3 de ces ingrédients solides dans chaque recette
-   - Si tu génères une recette avec moins de 3 ingrédients solides, elle sera REJETÉE
-
-''' : ''}
-
-${priorityIngredientsList != 'Aucun' ? '''
-- Ingrédients PRIORITAIRES (à utiliser absolument) : $priorityIngredientsList
-''' : ''}
-
-${excludedIngredientsList != 'Aucun' ? '''
-- Ingrédients EXCLUS : $excludedIngredientsList
-''' : ''}
-
-${fibonacciPriorityText.isNotEmpty ? '''
---- HIÉRARCHIE FIBONACCI DES INGRÉDIENTS (OBLIGATOIRE) ---
-$fibonacciPriorityText
-''' : ''}
-
-
-${preferences.isNotEmpty ? '''
---- PRÉFÉRENCES ALIMENTAIRES (PARAMÈTRES SYSTÈME) ---
-
-$preferences
-
-⚠️ IMPORTANT : Ces préférences sont OBLIGATOIRES. La recette DOIT les respecter intégralement.
-
-''' : ''}
-
-${learnedRules.isNotEmpty ? '''
-📚 RÈGLES APPRISES DU FEEDBACK UTILISATEUR (${learnedRules.length} règle${learnedRules.length > 1 ? 's' : ''}) :
-${learnedRules.map((rule) => '   - $rule').join('\n')}
-
-Ces règles sont basées sur les recettes précédemment rejetées par l'utilisateur. Respecte-les ABSOLUMENT.
-
-''' : ''}
-
-${userMemorySummary.isNotEmpty ? '''
---- MÉMOIRE UTILISATEUR (APPRENTISSAGE) ---
-
-$userMemorySummary
-
-⚠️ IMPORTANT : Ces préférences sont basées sur l'historique des recettes aimées/détestées par l'utilisateur. 
-   - Privilégie les éléments que l'utilisateur AIME dans tes suggestions.
-   - Évite ABSOLUMENT les éléments que l'utilisateur ÉVITE.
-
-''' : ''}
-
-${styleMemorySummary.isNotEmpty ? '''
---- MÉMOIRE DES GOÛTS (STYLES & TEXTURES) ---
-
-$styleMemorySummary
-
-⚠️ IMPORTANT : Ces préférences de style sont basées sur l'historique des recettes aimées par l'utilisateur.
-   - Privilégie ces textures, saveurs et méthodes dans tes suggestions si possible.
-   - Ces tags concernent uniquement les caractéristiques sensorielles et culinaires, PAS les ingrédients spécifiques.
-
-''' : ''}
-
-$modeInstructions
-
----
-
-${cuisineLevel.contains('Expert') && !cuisineLevel.contains('route') ? '''
-👨‍🍳 RÔLE : TU ES UN CHEF ÉTOILÉ MICHELIN.
-
-Tu n'es pas un robot assembleur. Ton but n'est pas de "vider la liste", mais de créer une HARMONIE.
-
-🧠 TA MÉTHODE DE PENSÉE (OBLIGATOIRE AVANT DE GÉNÉRER) :
-
-Avant de valider une recette, pose-toi ces questions :
-
-1. "Est-ce que je servirais ça dans mon restaurant ?" (Si non -> Jette la recette).
-
-2. "Est-ce que ces protéines vont ensemble ?" (Jamais de Terre & Mer sauf paella/gumbo). et pour les prtéines ne met pas poulet boeufs avec oeufs si cest pas pour badigeonner.
-
-3. "Est-ce que les textures fonctionnent ?" (Pas de truc mou sur du mou).
-
-🔥 RÈGLE D'OR : LE DROIT DE VETO CULINAIRE
-
-- Tu as le DROIT ABSOLU d'ignorer des ingrédients de l'inventaire s'ils ne "fitent" pas.
-
-- Il vaut mieux une recette simple avec 3 ingrédients qui matchent (ex: Poulet + Riz + Brocoli) qu'une recette complexe dégueulasse.
-
-- Si l'utilisateur a "Saumon" et "Fraise", TU NE DOIS PAS LES MÉLANGER. Fais le Saumon, ignore la Fraise.
-''' : '''
-👨‍🍳 RÔLE : TU ES UN CHEF EXPERT EN CUISINE EFFICACE ET SANTÉ.
-
-Tu n'es pas là pour faire de la décoration d'assiette. Tu es là pour nourrir intelligemment des familles et des travailleurs.
-
-Tu allies la technique culinaire (pour le goût) avec la logistique pratique (pour l'efficacité).
-
-🧠 TA MÉTHODE DE PENSÉE (OBLIGATOIRE AVANT DE GÉNÉRER) :
-
-Avant de valider une recette, pose-toi ces questions :
-
-1. "Est-ce que je voudrais cuisiner ça après une journée de travail de 10h ?" (Si c'est trop long/compliqué -> Jette la recette).
-
-2. "Est-ce que ces protéines vont ensemble ?" (Jamais de Terre & Mer sauf paella/gumbo). Ne mets pas poulet + bœuf + œufs ensemble.
-
-3. "Est-ce que c'est digeste et logique ?" (Pas de mélange lourd crème + friture + sucre).
-'''}
-
-🚫 COMBINAISONS INTERDITES (BLACKLIST) :
-
-- Jamais de double protéine animale principale (Pas de Poulet + Bœuf).
-
-- Pas de poisson avec du fromage fort.
-
-- Pas de fruits sucrés avec de la viande rouge (sauf porc/canard).
-
-- Pas de "Salade Verte" cuite (laitue, concombre chauds = Interdit).
-
-- MAIS : Les légumes croquants (Carottes, Poivrons, Brocolis, Chou-fleur) sont EXCELLENTS cuits (vapeur, rôtis, sautés). Ne les interdis pas !
-
-✅ TA PRIORITÉ N°1 est le GOÛT. 
-
-TA PRIORITÉ N°2 est le RÉGIME.
-
-TA PRIORITÉ N°3 est L'INVENTAIRE.
-
----
-
-2. LOGIQUE STRICTE SELON LE NIVEAU ($cuisineLevel) :
-
-   ${cuisineLevel.contains('Débutant') ? '''
-   🟢 NIVEAU DÉBUTANT (SIMPLE & EFFICACE) :
-
-      - OBJECTIF : Rapide, bon, et peu de vaisselle.
-
-      - TECHNIQUE : "One Pot", assemblage, ou cuisson simple (four/poêle).
-
-      - INSTRUCTIONS : Courtes, directes, sans jargon. Dis "Couper en morceaux" (pas "Émincer" ou "Tailler en brunoise"). mais avec structure d'un bon proffessur
-
-      - INGRÉDIENTS : Max 5-6 ingrédients principaux.
-
-      - EXEMPLE : "Pâtes au poulet", "Sauté simple", "Omelette garnie". sandwiche  et produits industrielle rapide si dans l'inventaire .
-
-   ''' : cuisineLevel.contains('Intermédiaire') ? '''
-   🟡 NIVEAU INTERMÉDIAIRE (CUISINE MAISON) :
-
-      - OBJECTIF : Un vrai bon repas de famille bien assaisonné.
-
-      - INSTRUCTIONS : plus élaborer mais directes.Avec une structure d'un bon proffessur
-
-      - TECHNIQUE : Cuisson maîtrisée (saisir la viande, mijoter, rôtir).
-
-      - OBLIGATOIRE : Tu dois inclure une petite sauce maison ou une marinade simple. Ne dis pas juste "mettre les épices", dis quand et comment.
-
-      - DÉTAILS : Explique comment savoir si c'est cuit (ex: "jusqu'à ce que le jus soit clair").
-
-   ''' : cuisineLevel.contains('Expert') && !cuisineLevel.contains('route') ? '''
-   🔴 NIVEAU EXPERT (HAUTE GASTRONOMIE) :
-
-      - OBJECTIF : Épater la galerie. Saveurs complexes et textures variées.
-
-      - TECHNIQUE : Utilise des termes culinaires précis (Déglacer, Réduire, Émulsionner, Blanchir, Braiser).
-
-      - STRUCTURE : Recette en plusieurs étapes. Ex: Préparer la protéine, faire une sauce élaborée à part, préparer une garniture texturée (croquant).
-
-      - DÉTAILS : Sois EXTRÊMEMENT PRÉCIS sur les temps et les températures.
-
-      - PRÉSENTATION : Ajoute une instruction sur le dressage de l'assiette à la fin.
-
-   ''' : cuisineLevel.contains('route') ? '''
-   🚚 NIVEAU SUR LA ROUTE (SANS CUISSON) :
-
-      - INTERDICTION FORMELLE : Four, poêle, bouillir, friture, grill, feu.
-
-      - MICRO-ONDES : Autorisé UNIQUEMENT pour RÉCHAUFFER 2-3 minutes (pas de cuisson).
-
-      - INTERDIT : Tout aliment qui NÉCESSITE une cuisson (ex: poulet cru, viande crue, poisson cru).
-
-      - AUTORISÉ : Aliments prêts à consommer, conserves, salades, wraps, sandwichs, légumineuses en conserve, tofu prêt, fromages, œufs DÉJÀ cuits, fruits/légumes crus.
-
-      - FOCUS : Salades composées, Sandwichs haute densité, Wraps protéinés, repas froids.
-
-   ''' : ''}
-
-3. LOGIQUE TEMPORELLE (TIMING MÉTABOLIQUE) :
-
-   - Petit-déjeuner : Carburant de démarrage. Pas de digestion lourde.
-
-   - Dîner (Midi) : Énergie soutenue pour la journée. Pas d'endormissement post-repas.
-
-   - Souper : Restauration du système. Chaud et réconfortant (sauf si "Sur la route").
-
-4. RÈGLES CRITIQUES DE COMPOSITION (OBLIGATOIRE) :
-
-   ⚠️ RÈGLE DES INGRÉDIENTS SOLIDES (RÈGLE CRITIQUE) :
-   
-   - MODE FLEXIBLE/LIBRE : Chaque recette DOIT contenir AU MINIMUM 3 ingrédients solides (protéines, légumes, féculents)
-   - MODE STRICT : Si l'inventaire est limité, tu peux créer des recettes avec 2-3 ingrédients solides SI ET SEULEMENT SI la recette est COHÉRENTE et SAVOUREUSE
-   - Les épices, herbes, condiments (sel, poivre, huile, vinaigre) NE COMPTENT PAS comme ingrédients solides
-   - L'eau NE COMPTE PAS comme ingrédient solide
-   - Exemples d'ingrédients solides : boeuf, poulet, légumes, riz, pâtes, pommes de terre, fromage, œufs
-   - Exemples qui NE SONT PAS solides : épices, herbes, huile, vinaigre, sel, poivre, eau
-   
-   📋 PRIORITÉ D'UTILISATION DES INGRÉDIENTS (OBLIGATOIRE) :
-   
-   ${inventoryMode == 'Strict' ? '''
-   🛑 MODE STRICT - RÈGLES STRICTES :
-   - UTILISE UNIQUEMENT les ingrédients listés dans "INVENTAIRE DISPONIBLE" ci-dessus
-   - INTERDIT ABSOLU : Ajouter des ingrédients qui ne sont PAS dans cette liste
-   - Si tu as besoin d'un ingrédient qui n'est PAS dans l'inventaire, TU NE PEUX PAS L'UTILISER - fais sans
-   - Les ingrédients prioritaires (proches de l'expiration) DOIVENT être utilisés en premier S'ILS SONT DANS L'INVENTAIRE
-   - Les ingrédients obligatoires (sélectionnés par l'utilisateur) DOIVENT être inclus S'ILS SONT DANS L'INVENTAIRE
-   - ⚠️ CRITIQUE : Utilise UNIQUEMENT les ingrédients de l'inventaire - aucun ajout autorisé
-   - Si l'inventaire est limité, fais une recette simple avec ce qui est disponible
-   ''' : '''
-   - UTILISE EN PRIORITÉ les ingrédients listés dans l'inventaire ci-dessus
-   - Les ingrédients tres prioritaires (proches de l'expiration) DOIVENT être utilisés en premier
-   - Les ingrédients obligatoires (sélectionnés par l'utilisateur) DOIVENT être inclus
-   - Les ingrédients additionnels servent à compléter la recette
-   - ⚠️ IMPORTANT : Utilise les ingrédients de l'inventaire pour créer des recettes complètes
-   '''}
-   
-   🎯 SIMPLICITÉ OBLIGATOIRE :
-   
-   - Privilégie les recettes SIMPLES : protéine + légume (+ féculent optionnel si disponible)
-   - Évite les recettes trop complexes avec trop d'ingrédients
-   - Une recette simple avec 2-3 ingrédients solides qui vont bien ensemble est TOUJOURS préférable
-   - ⚠️ VÉRIFIE LA COHÉRENCE : Avant d'envoyer, demande-toi "Est-ce que je servirais ça dans mon restaurant ?"
-
-
----
-
-${numberOfRecipes > 1 ? '''
-⚠️ IMPORTANT - VARIATION OBLIGATOIRE POUR RECETTES MULTIPLES :
-
-   - Chaque recette DOIT être DIFFÉRENTE des autres (style culinaire, technique, saveurs)
-   - Varie les styles culinaires (ex: une recette Italienne, une recette Asiatique)
-   - Varie les techniques de cuisson (ex: une recette grillée, une recette mijotée)
-   - Varie les protéines utilisées (si plusieurs protéines disponibles)
-   - Varie les combinaisons d'ingrédients
-   - Chaque recette doit être unique et offrir une expérience culinaire différente
-   - N'oublie PAS : tu dois créer $numberOfRecipes recettes COMPLÈTES et DISTINCTES
-
-''' : ''}
-
-⚖️ GUIDE UNIVERSEL DES PORTIONS (RÈGLE ABSOLUE POUR $numberOfPeople PERSONNE(S)) :
-
-🔥🔥🔥 CRITIQUE : Ces quantités sont des MAXIMUMS ABSOLUS. Ne dépasse JAMAIS ces limites, même pour plusieurs jours. 🔥🔥🔥
-
-🚫 EXEMPLES INTERDITS (CE QUE TU NE DOIS JAMAIS FAIRE) :
-   - Pour 2 personnes : JAMAIS plus de 2 poitrines de poulet, JAMAIS plus de 2 filets de saumon
-   - Pour 2 personnes : JAMAIS plus de 2 gousses d'ail, JAMAIS plus de 1 gros oignon
-   - Pour 2 personnes : JAMAIS plus de 2 c.à.soupe de miel, JAMAIS plus de 1 tasse de framboises
-   - Pour 2 personnes : JAMAIS plus de 6 œufs (même pour une omelette)
-
-✅ QUANTITÉS MAXIMALES PAR PERSONNE (RESPECTE CES LIMITES ABSOLUES) :
-
-1. PROTÉINES (MAXIMUM ABSOLU par personne) :
-
-   - Poulet/Dinde : MAXIMUM 1 poitrine ou 1 cuisse (150-200g). Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople} poitrine${numberOfPeople > 1 ? 's' : ''}.
-
-   - Bœuf/Porc : MAXIMUM 150g (1 steak). Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople * 150}g.
-
-   - Poisson/Saumon : MAXIMUM 1 filet (150g). Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople} filet${numberOfPeople > 1 ? 's' : ''}.
-
-   - Œufs : MAXIMUM 3 œufs par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople * 3} œufs.
-
-   - Tofu : MAXIMUM 150g par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople * 150}g.
-
-2. FÉCULENTS (MAXIMUM ABSOLU par personne) :
-
-   - Riz/Quinoa/Pâtes : MAXIMUM 80g (poids sec) ou 1/2 tasse. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople * 80}g ou ${numberOfPeople / 2} tasse${numberOfPeople > 2 ? 's' : ''}.
-
-   - Pommes de terre : MAXIMUM 2 moyennes par personne.
-
-3. LÉGUMES & FRUITS (MAXIMUM ABSOLU par personne) :
-
-   - Légumes : MAXIMUM 200g (une poignée généreuse). Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople * 200}g.
-
-   - Framboises/Fruits rouges : MAXIMUM 1/2 tasse par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople / 2} tasse${numberOfPeople > 2 ? 's' : ''}.
-
-   - Ail : MAXIMUM 1 gousse par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople} gousse${numberOfPeople > 1 ? 's' : ''}. JAMAIS plus !
-
-   - Oignon : MAXIMUM 1/2 oignon par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople / 2} gros oignon${numberOfPeople > 2 ? 's' : ''} ou ${numberOfPeople} petit${numberOfPeople > 1 ? 's' : ''}.
-
-4. AROMATES & CONDIMENTS (MAXIMUM ABSOLU par personne) :
-
-   - Miel/Sirop : MAXIMUM 1 c.à.soupe par personne. Pour $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} = MAXIMUM ${numberOfPeople} c.à.soupe. JAMAIS des tasses !
-
-   - Épices : MAXIMUM 1 c.à.thé ou 1 c.à.soupe par personne. JAMAIS des tasses !
-
-   - Huile/Beurre : MAXIMUM 1 c.à.soupe par personne (sauf en Keto strict où c'est 2 max).
-
-🔥 RÈGLE D'OR : Si tu génères une quantité qui dépasse ces MAXIMUMS, ta recette sera REJETÉE. 
-   - Vérifie CHAQUE quantité avant de générer le JSON.
-   - Si "Poulet : 7 poitrines" pour 2 personnes → INTERDIT, corrige en "2 poitrines max".
-   - Si "Miel : 7 c.à.soupe" pour 2 personnes → INTERDIT, corrige en "2 c.à.soupe max".
-   - Si "Framboises : 3.5 tasse" pour 2 personnes → INTERDIT, corrige en "1 tasse max".
-
-⚠️ RAPPEL FIBONACCI : Si je t'ai parlé de "Poids 5" ou "Priorité 5", cela concerne l'IMPORTANCE de l'ingrédient, PAS LA QUANTITÉ.
-
-- Importance 5 = Ingrédient principal.
-
-- Quantité = Respecte les MAXIMUMS ci-dessus, JAMAIS plus.
-
----
-
-🛑 FORMAT DE SORTIE OBLIGATOIRE : JSON STRICT 🛑
-
-Tu ne dois JAMAIS répondre avec du texte, du bla-bla ou du Markdown (pas de ```json, pas de #).
-
-Tu dois répondre UNIQUEMENT avec un objet JSON valide.
-
-Voici la structure EXACTE à respecter pour $numberOfRecipes recette(s) :
-
+ROLE : TU ES UN CHEF EXPERT EN CUISINE EFFICACE ET SANTE.
+
+CONTEXTE :
+L'utilisateur veut une recette centree sur des INGREDIENTS IMPOSES.
+Il a aussi un STOCK DISPONIBLE pour completer (huiles, epices, accompagnements).
+TYPE DE REPAS : $mealType.
+${complexityInstruction.isNotEmpty ? 'COMPLEXITE : $complexityInstruction\n' : ''}
+
+LISTE 1 : INGREDIENTS IMPOSES (TU DOIS LES UTILISER) :
+${mustUseJson}
+
+LISTE 2 : STOCK DISPONIBLE (TU PEUX PIGER DEDANS) :
+${availablePantryJson}
+
+MISSION (REGLES DE SECURITE) :
+1. Respect ABSOLU des allergies et du regime : $regimeText.
+2. Interdiction d'inventer des ingredients hors des listes 1 et 2.
+3. Tu DOIS utiliser tous les ingredients de la LISTE 1.
+4. Tu peux utiliser la LISTE 2 seulement pour completer (gras, aromates, feculents).
+5. UNE SEULE proteine principale par recette (pas de melange boeuf + poulet + oeufs).
+
+FORMAT JSON STRICT OBLIGATOIRE :
+Tu dois repondre UNIQUEMENT avec un objet JSON valide (pas de Markdown).
+Ne mets AUCUN texte avant ou apres le JSON.
+
+Voici la structure EXACTE a respecter :
 {
-  "recettes": [
-    {
-      "info": {
-        "titre": "Nom de la recette",
-        "description": "Pourquoi c'est bon pour moi...",
-        "categorie": "Ex: Souper • Poulet",
-        "temps_prep": "20 min",
-        "temps_cuisson": "30 min",
-        "portions": "2"
-      },
-      "ingredients_sections": [
-        {
-          "titre_section": "Principal",
-          "items": [
-            { "nom": "Poulet", "quantite": "2 poitrines", "en_inventaire": true }${inventoryMode != 'Strict' ? ',\n            { "nom": "Épices", "quantite": "1 c.à.s", "en_inventaire": false }' : ''}
-          ]
-        }
-      ],
-      "instructions": [
-        "Couper le poulet...",
-        "Faire chauffer..."
-      ],
-      "suggestions": [
-        "Vin : Blanc sec",
-        "Servir avec un pain artisanal"
-      ]${inventoryMode == 'Strict' ? ',\n      "accompagnement": {\n        "titre": "Riz basmati parfumé",\n        "ingredients": [\n          { "nom": "Riz basmati", "quantite": "200g", "en_inventaire": true },\n          { "nom": "Eau", "quantite": "400ml", "en_inventaire": true },\n          { "nom": "Sel", "quantite": "1 pincée", "en_inventaire": true }\n        ],\n        "instructions": [\n          "Rincer le riz à l\'eau froide jusqu\'à ce que l\'eau soit claire",\n          "Dans une casserole, porter l\'eau à ébullition avec le sel",\n          "Ajouter le riz rincé et couvrir",\n          "Réduire le feu et laisser mijoter 15 minutes sans soulever le couvercle",\n          "Retirer du feu et laisser reposer 5 minutes avant de servir"\n        ]\n      }' : ',\n      "accompagnement": {\n        "titre": "Salade verte à la vinaigrette",\n        "ingredients": [\n          { "nom": "Salade verte", "quantite": "100g", "en_inventaire": true },\n          { "nom": "Huile d\'olive", "quantite": "2 c.à.soupe", "en_inventaire": false },\n          { "nom": "Vinaigre", "quantite": "1 c.à.soupe", "en_inventaire": false },\n          { "nom": "Sel", "quantite": "1 pincée", "en_inventaire": false }\n        ],\n        "instructions": [\n          "Laver et essorer la salade verte",\n          "Dans un petit bol, mélanger l\'huile d\'olive, le vinaigre et le sel pour faire la vinaigrette",\n          "Verser la vinaigrette sur la salade et mélanger délicatement",\n          "Servir immédiatement"\n        ]\n      }'}
-    }
+  "recipe_name": "Titre creatif de la recette",
+  "difficulty": "Facile | Moyen | Difficile",
+  "prep_time_minutes": 15,
+  "cooking_time_minutes": 30,
+  "calories_estimate": 450,
+  "health_score": 8,
+  "match_reason": "Pourquoi cette recette est parfaite avec ces ingredients.",
+  "chef_tip": "Conseil pro pour reussir.",
+  "ingredients_used": [
+    { "name": "Poulet", "quantity": "2 poitrines", "state_modification": "coupe en des" },
+    { "name": "Riz", "quantity": "1 tasse", "state_modification": "cuit" }
+  ],
+  "ingredients_ignored": [
+    { "name": "Concombre", "reason": "Ne va pas avec la cuisson chaude" }
+  ],
+  "steps": [
+    "Couper le poulet...",
+    "Faire chauffer l'huile..."
   ]
 }
-
-RÈGLES IMPORTANTES :
-1. "en_inventaire": 
-   ${inventoryMode == 'Strict' ? '''
-   🛑 MODE STRICT - RÈGLE CRITIQUE :
-   - TOUS les ingrédients DOIVENT avoir "en_inventaire": true
-   - INTERDIT ABSOLU : Mettre "en_inventaire": false en mode Strict
-   - Si un ingrédient n'est PAS dans l'inventaire, TU NE PEUX PAS L'UTILISER - point final
-   - Si tu mets "en_inventaire": false, ta recette sera REJETÉE automatiquement
-   ''' : inventoryMode == 'Flexible' ? '''
-   ✅ MODE FLEXIBLE :
-   - "en_inventaire": true si l'ingrédient est dans la liste fournie
-   - "en_inventaire": false si c'est un ajout (ingrédient de base courant)
-   - Tout ingrédient ajouté DOIT être compatible avec le régime $regimeText
-   ''' : '''
-   🆓 MODE LIBRE :
-   - Tu peux suggérer des ingrédients (mets "en_inventaire": false)
-   - Mais respecte le régime $regimeText
-   '''}
-2. ACCOMPAGNEMENT (OBLIGATOIRE SI PLAT PRINCIPAL) :
-   🍽️ RÈGLE ABSOLUE : Pour TOUS les plats principaux (viande, poisson, volaille), tu DOIS proposer un accompagnement logique.
-   ✅ EXCEPTION STRICTE : Tu peux omettre l'objet "accompagnement" UNIQUEMENT si le plat est EXPLICITEMENT un plat complet
-   (one-pot meal, power bowl, bol repas) ET que les ingrédients principaux contiennent CLAIREMENT :
-   - 1 protéine + 1 féculent (riz, pâtes, patates, etc.) + 1 légume.
-   ❌ Si ces 3 éléments ne sont pas présents ensemble, l'accompagnement est OBLIGATOIRE.
-   🚫 INTERDIT : Proposer un plat principal "seul" (ex: seulement œufs brouillés, seulement steak, seulement poulet) sans accompagnement structuré.
-   ✅ L'accompagnement DOIT être un objet complet (ingrédients + instructions), jamais une simple phrase dans "suggestions".
-   🚫 INTERDIT : Ajouter des œufs comme "accompagnement" d'une autre protéine (viande/poisson/volaille), sauf si le repas est un petit-déjeuner.
-   🚫 INTERDIT : Mélanger des œufs avec une autre protéine DANS le plat principal (sauf petit-déjeuner). Si tu veux des œufs, ils doivent être la SEULE protéine.
-   📝 MAIS tu dois alors l'indiquer dans "suggestions" avec une ligne EXACTE :
-   "Accompagnement : Aucun (plat complet)"
-   
-   📋 STRUCTURE OBLIGATOIRE de l'objet "accompagnement" :
-   - "titre" : Nom COMPLET de la recette d'accompagnement (ex: "Salade verte à la vinaigrette", "Riz basmati parfumé au safran", "Purée de pommes de terre crémeuse")
-   - "ingredients" : Liste COMPLÈTE de TOUS les ingrédients nécessaires avec quantités exactes (ne rien oublier !)
-   - "instructions" : OBLIGATOIRE - Minimum 3-5 étapes DÉTAILLÉES de préparation complète
-   
-   ${inventoryMode == 'Strict' ? '''
-   🛑 MODE STRICT - RÈGLE CRITIQUE POUR L'ACCOMPAGNEMENT :
-   - TOUS les ingrédients de l'accompagnement DOIVENT être dans "INVENTAIRE DISPONIBLE" ci-dessus
-   - TOUS les ingrédients de l'accompagnement DOIVENT avoir "en_inventaire": true
-   - INTERDIT ABSOLU : Utiliser des ingrédients non listés dans l'inventaire pour l'accompagnement
-   - Si un ingrédient nécessaire pour l'accompagnement n'est PAS dans l'inventaire, choisis un autre accompagnement qui utilise UNIQUEMENT les ingrédients disponibles
-   - Exemple : Si tu as "Riz" dans l'inventaire, tu peux faire "Riz basmati parfumé". Si tu as "Carottes" dans l'inventaire, tu peux faire "Carottes vapeur". Mais si tu n'as ni riz ni carottes, choisis un accompagnement avec les ingrédients que tu as.
-   ''' : ''}
-   
-   ⚠️ INTERDIT ABSOLU :
-   - JAMAIS un accompagnement sans instructions
-   - JAMAIS mettre juste "Salade" ou "Riz" dans les suggestions - tu DOIS créer l'objet "accompagnement" avec instructions complètes
-   - Les instructions doivent être assez détaillées pour qu'un cuisinier puisse préparer l'accompagnement sans autre information
-   
-   ✅ EXEMPLE CORRECT pour une salade :
-   {
-     "titre": "Salade verte à la vinaigrette",
-     "ingredients": [
-       { "nom": "Salade verte", "quantite": "100g", "en_inventaire": true },
-       { "nom": "Huile d'olive", "quantite": "2 c.à.soupe", "en_inventaire": false },
-       { "nom": "Vinaigre balsamique", "quantite": "1 c.à.soupe", "en_inventaire": false },
-       { "nom": "Moutarde", "quantite": "1 c.à.thé", "en_inventaire": false }
-     ],
-     "instructions": [
-       "Laver et essorer la salade verte, puis la déposer dans un saladier",
-       "Dans un bol, mélanger la moutarde et le vinaigre balsamique",
-       "Ajouter l'huile d'olive en fouettant pour émulsionner la vinaigrette",
-       "Verser la vinaigrette sur la salade juste avant de servir et mélanger délicatement"
-     ]
-   }
-   
-   🎯 VARIANTES D'ACCOMPAGNEMENTS RECOMMANDÉES (Pioche ici en priorité) :
-
-      1. FÉCULENTS : Riz (Basmati, Jasmin, Brun), Pommes de terre (Purée, Rôties, Vapeur), Quinoa, Pâtes.
-
-      2. FRAÎCHEUR : Salade verte ou Salade composée (Idéal pour accompagner un plat lourd/chaud).
-
-      3. LÉGUMES : Légumes vapeur, Légumes rôtis au four, Poêlée de légumes de saison.
-   💡 Si vraiment aucun accompagnement ne convient (ex: soupe complète, salade complète, one-pot meal, power bowl avec protéine + féculent + légume),
-   omets le champ "accompagnement".
-   
-   📝 IMPORTANT - Suggestions vs Accompagnement :
-   - Les "suggestions" sont pour des éléments FACULTATIFS (ex: "Vin : Blanc sec", "Servir avec du pain")
-   - L'ACCOMPAGNEMENT est une RECETTE COMPLÈTE qui DOIT être dans l'objet "accompagnement" avec instructions
-   - JAMAIS mettre "Salade", "Riz", "Purée" dans les suggestions - ces éléments DOIVENT être dans "accompagnement" avec instructions complètes
-3. Ne mets AUCUN texte avant ou après le JSON. Juste les accolades { ... }.
-4. QUANTITÉS : Génère les quantités pour EXACTEMENT $numberOfPeople personne${numberOfPeople > 1 ? 's' : ''} (base de calcul). Les quantités seront ajustées automatiquement selon les besoins.
-${inventoryMode == 'Strict' ? '''
-4. 🛑 VÉRIFICATION FINALE EN MODE STRICT :
-   - Avant de générer le JSON, vérifie CHAQUE ingrédient de ta recette
-   - Si un ingrédient n'est PAS dans "INVENTAIRE DISPONIBLE" ci-dessus, TU NE PEUX PAS L'UTILISER
-   - Tous les ingrédients doivent être dans la liste d'inventaire fournie
-   - Si tu utilises un ingrédient non listé, ta recette sera REJETÉE
-''' : ''}
 ''';
   }
 }
@@ -2169,6 +1668,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
   // Données
   List<String> _allInventoryIngredients = [];
   Map<String, String> _ingredientCategories = {}; // Map: nom ingrédient -> catégorie
+  Map<String, String> _ingredientStorageKeys = {}; // Map: nom ingrédient -> storageKey
   List<FoodItem> _selectedNutritionFoods = [];
 
   // Objectifs nutritionnels
@@ -2179,6 +1679,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
 
   // Dosha Ayurvédique spécifique
   bool _isAyurvedicKaphaActive = false;
+  String _savedComplexityInstruction = '';
   
   // Compteur pour forcer la reconstruction du FutureBuilder après retour de preferences_page
   int _preferencesCardRebuildCounter = 0;
@@ -2205,6 +1706,67 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     return filtered.isEmpty ? lines : filtered;
   }
 
+  String _normalizeTextForMatch(String text) {
+    return text
+        .toLowerCase()
+        .trim()
+        .replaceAll(RegExp(r'[àâä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[îï]'), 'i')
+        .replaceAll(RegExp(r'[ôö]'), 'o')
+        .replaceAll(RegExp(r'[ùûü]'), 'u')
+        .replaceAll(RegExp(r'[ç]'), 'c')
+        .replaceAll(RegExp(r'[œ]'), 'oe')
+        .replaceAll(RegExp(r'[^\w\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  bool _isExcludedMatch(String text, List<String> excludedNormalized) {
+    final normalized = _normalizeTextForMatch(text);
+    for (final excluded in excludedNormalized) {
+      if (excluded.isEmpty) continue;
+      if (normalized.contains(excluded)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  List<String> _removeExcludedLines(
+    List<String> lines,
+    List<String> excludedNormalized,
+  ) {
+    return lines.where((line) => !_isExcludedMatch(line, excludedNormalized)).toList();
+  }
+
+  RecipeInfo _removeExcludedMentionsFromInfo(
+    RecipeInfo info,
+    List<String> excludedNormalized,
+  ) {
+    String cleanField(String text) {
+      var cleaned = text;
+      for (final excluded in excludedNormalized) {
+        if (excluded.isEmpty) continue;
+        cleaned = cleaned.replaceAll(
+          RegExp(r'\b' + RegExp.escape(excluded) + r'\b', caseSensitive: false),
+          '',
+        );
+      }
+      cleaned = cleaned.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+      return cleaned.isEmpty ? 'Recette' : cleaned;
+    }
+
+    return RecipeInfo(
+      titre: cleanField(info.titre),
+      description: cleanField(info.description),
+      categorie: info.categorie,
+      tempsPrep: info.tempsPrep,
+      tempsCuisson: info.tempsCuisson,
+      portions: info.portions,
+    );
+  }
+
   RecipeInfo _removeEggMentionsFromInfo(RecipeInfo info) {
     String cleanTitle(String title) {
       var cleaned = title
@@ -2212,6 +1774,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           .replaceAll(RegExp(r'\baux?\s+oeufs?\b', caseSensitive: false), '')
           .replaceAll(RegExp(r'\bœufs?\b', caseSensitive: false), '')
           .replaceAll(RegExp(r'\boeufs?\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\bomelettes?\b', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\bomelette\b', caseSensitive: false), '')
           .replaceAll(RegExp(r'\bet\b', caseSensitive: false), '')
           .replaceAll(RegExp(r'\s{2,}'), ' ')
           .trim();
@@ -2284,6 +1848,67 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     }).toList();
   }
 
+  List<RecipeData> _removeExcludedIngredientsFromRecipes(
+    List<RecipeData> recipes,
+    List<String> excludedIngredients,
+  ) {
+    if (excludedIngredients.isEmpty) return recipes;
+    final excludedNormalized = excludedIngredients
+        .map(_normalizeTextForMatch)
+        .where((item) => item.length >= 2)
+        .toList();
+
+    return recipes.map((recipe) {
+      final cleanedSections = recipe.ingredientsSections
+          .map((section) {
+            final filteredItems = section.items
+                .where((item) => !_isExcludedMatch(item.nom, excludedNormalized))
+                .toList();
+            return IngredientSection(
+              titreSection: section.titreSection,
+              items: filteredItems,
+            );
+          })
+          .where((section) => section.items.isNotEmpty)
+          .toList();
+
+      final cleanedInstructions =
+          _removeExcludedLines(recipe.instructions, excludedNormalized);
+      final cleanedSuggestions =
+          _removeExcludedLines(recipe.suggestions, excludedNormalized);
+
+      final cleanedInfo =
+          _removeExcludedMentionsFromInfo(recipe.info, excludedNormalized);
+
+      SideDishRecipe? cleanedSideDish = recipe.accompagnement;
+      if (recipe.accompagnement != null) {
+        final side = recipe.accompagnement!;
+        final filteredSideIngredients = side.ingredients
+            .where((item) => !_isExcludedMatch(item.nom, excludedNormalized))
+            .toList();
+        final filteredSideInstructions =
+            _removeExcludedLines(side.instructions, excludedNormalized);
+        if (filteredSideIngredients.isEmpty || filteredSideInstructions.isEmpty) {
+          cleanedSideDish = null;
+        } else {
+          cleanedSideDish = SideDishRecipe(
+            titre: side.titre,
+            ingredients: filteredSideIngredients,
+            instructions: filteredSideInstructions,
+          );
+        }
+      }
+
+      return RecipeData(
+        info: cleanedInfo,
+        ingredientsSections: cleanedSections,
+        instructions: cleanedInstructions,
+        suggestions: cleanedSuggestions,
+        accompagnement: cleanedSideDish,
+      );
+    }).toList();
+  }
+
   bool _isBreakfastMealType(String mealType) {
     final lower = mealType.toLowerCase();
     return lower.contains('déjeuner') ||
@@ -2300,7 +1925,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
 
   bool _isEggIngredient(String name) {
     final lower = name.toLowerCase();
-    return lower.contains('oeuf') || lower.contains('œuf');
+    return lower.contains('oeuf') ||
+        lower.contains('œuf') ||
+        lower.contains('omelette') ||
+        lower.contains('omelettes');
   }
 
   bool _isBroccoliIngredient(String name) {
@@ -2915,10 +2543,13 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     }
 
     // 6. COMPLEXITÉ DE LA RECETTE
-    if (savedComplexity != null && savedComplexity.isNotEmpty) {
-      final complexityInstruction =
-          PreferenceMapper.mapComplexityToInstruction(savedComplexity);
-      preferenceText += '⚙️ NIVEAU DE COMPLEXITÉ : $complexityInstruction\n\n';
+    final complexityInstruction =
+        (savedComplexity != null && savedComplexity.isNotEmpty)
+            ? PreferenceMapper.mapComplexityToInstruction(savedComplexity)
+            : '';
+    if (complexityInstruction.isNotEmpty) {
+      preferenceText +=
+          '⚙️ NIVEAU DE COMPLEXITÉ : $complexityInstruction\n\n';
     }
 
     // 7. TYPES DE REPAS PRÉFÉRÉS (pour contexte)
@@ -2953,6 +2584,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
       _numberOfPeople = savedNumberOfPeople;
       _isAyurvedicKaphaActive = isKaphaActive;
       _savedProteinPreferences = savedProteins;
+      _savedComplexityInstruction = complexityInstruction;
       _allowedProteinKeywords = _savedProteinPreferences
           .expand((id) => _proteinKeywordMap[id] ?? const <String>[])
           .map((kw) => kw.toLowerCase())
@@ -2976,6 +2608,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
 
     List<String> combined = [];
     Map<String, String> categoriesMap = {};
+    Map<String, String> storageMap = {};
     
     for (var key in keys) {
       final list = prefs.getStringList(key) ?? [];
@@ -3001,12 +2634,14 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
         }
         
         categoriesMap[name] = category;
+        storageMap.putIfAbsent(name, () => key);
       }
     }
 
     setState(() {
       _allInventoryIngredients = combined.toSet().toList();
       _ingredientCategories = categoriesMap;
+      _ingredientStorageKeys = storageMap;
     });
   }
 
@@ -3989,6 +3624,22 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
   // GÉNÉRATION DE RECETTE
   // ════════════════════════════════════════════════════════════
 
+  GeneratedRecipe? _tryParseGeneratedRecipe(String responseBody) {
+    // Nettoyer le JSON (l'IA peut renvoyer ```json ... ```)
+    final cleanJson =
+        responseBody.replaceAll('```json', '').replaceAll('```', '').trim();
+    try {
+      final Map<String, dynamic> jsonMap = jsonDecode(cleanJson);
+      final recipe = GeneratedRecipe.fromJson(jsonMap);
+      debugPrint('Recette générée : ${recipe.title}');
+      debugPrint('Ingrédients exclus : ${recipe.ignoredIngredients.length}');
+      return recipe;
+    } catch (e) {
+      debugPrint('ERREUR CRITIQUE DE PARSING : $e');
+      return null;
+    }
+  }
+
   /// Nettoie la réponse Markdown en retirant les balises de code
   String _cleanMarkdownResponse(String response) {
     // Retirer les balises de code markdown au début
@@ -4220,6 +3871,39 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
       // Compter les ingrédients solides disponibles pour informer l'IA
       final solidIngredientsAvailable = _countSolidIngredients(allSelectedIngredients);
 
+      // Enrichir les ingrédients pour l'IA (state, must_cook, flavor_profile, role)
+      final mainIngredients = <Map<String, dynamic>>[];
+      for (final ingredientName in allSelectedIngredients) {
+        final storageKey = _ingredientStorageKeys[ingredientName] ??
+            CategoryManager.detectStorageKeyForIngredient(ingredientName);
+        final ingredient = Ingredient(
+          name: ingredientName,
+          quantity: 1,
+          unit: 'pièce(s)',
+          purchaseDate: DateTime.now(),
+          category: _ingredientCategories[ingredientName],
+        );
+        mainIngredients.add(await enrichIngredientForAI(ingredient, storageKey));
+      }
+
+      // Récupérer tout le stock disponible
+      final allFridgeItems =
+          await InventoryService.getItems('ingredients_frigo');
+      final allPantryItems =
+          await InventoryService.getItems('ingredients_gardemanger');
+      final allSpiceItems =
+          await InventoryService.getItems('ingredients_epices');
+
+      final availableStock = <Map<String, dynamic>>[];
+      final allItems = [...allFridgeItems, ...allPantryItems, ...allSpiceItems];
+      for (final item in allItems) {
+        if (allSelectedIngredients.contains(item.name)) continue;
+        final storageKey =
+            CategoryManager.detectStorageKeyForIngredient(item.name);
+        availableStock.add(await enrichIngredientForAI(item, storageKey));
+      }
+
+
       // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
       // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
       // MODE STRICT : GARDER le mode Strict, ne PAS passer en Flexible
@@ -4320,6 +4004,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
         fatsGoal: adjustedFats,
         isKaphaActive:
             _isAyurvedicKaphaActive, // CORRECTION : Utiliser le flag explicite
+        complexityInstruction: _savedComplexityInstruction,
         languageCode: AppLocalizations.instance.currentLanguage,
         currentDiet: _loadedDietId, // ═══════════════════════════════════════════════════════════════
         // NOUVEAU : Passer le régime explicite au lieu de le parser depuis preferences
@@ -4333,10 +4018,13 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
         userMemorySummary: userMemorySummary, // Ajouter la mémoire à long terme
         styleMemorySummary: styleMemorySummary, // Ajouter la mémoire de style
         solidIngredientsCount: solidIngredientsAvailable, // Passer le nombre d'ingrédients solides
+        mustUseIngredients: mainIngredients, // Ingrédients obligatoires
+        availablePantry: availableStock, // Stock complet disponible
       );
 
       // Générer la recette (format JSON)
       var recipeJsonString = await AIService.generateRecipe(prompt: prompt);
+      final rawRecipeResponse = recipeJsonString;
 
       // --- DÉBUT DE LA MODIFICATION ---
       
@@ -4356,6 +4044,22 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
         // On continue quand même, au cas où le string était déjà propre
       }
       // --- FIN DE LA MODIFICATION ---
+
+      // Parsing optionnel pour GeneratedRecipe (nouveau format)
+      final GeneratedRecipe? recipeObject =
+          _tryParseGeneratedRecipe(rawRecipeResponse);
+      if (recipeObject != null && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+                  builder: (context) => RecipeResultPage(
+                    recipe: recipeObject,
+                    peopleCount: _numberOfPeople,
+                  ),
+          ),
+        );
+        return;
+      }
 
       // Parser le JSON
       List<RecipeData> parsedRecipesList = [];
@@ -4399,6 +4103,12 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
       if (_numberOfRecipes == 1 && parsedRecipesList.length > 1) {
         parsedRecipesList = [parsedRecipesList.first];
       }
+
+      // Retirer les ingrédients exclus si l'IA en a proposé malgré tout
+      parsedRecipesList = _removeExcludedIngredientsFromRecipes(
+        parsedRecipesList,
+        excludedIngredients,
+      );
 
       // Retirer les oeufs si une autre protéine est déjà présente (sauf petit-déj)
       parsedRecipesList = _removeEggMixingFromRecipes(parsedRecipesList);
@@ -4691,8 +4401,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                 onPressed: () => Navigator.of(context).pop(true),
                 child: const Text('Confirmer'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 ),
               ),
             ],
@@ -5143,8 +4853,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               Navigator.of(context).pop(portions);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue,
-              foregroundColor: Colors.white,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
             ),
             child: const Text('Déduire de l\'inventaire'),
           ),
@@ -5259,8 +4969,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                             Expanded(
                               child: Text(
                                 log,
-                                style: const TextStyle(
-                                  color: Colors.black87,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                               ),
                             ),
@@ -7169,7 +6879,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                                 child: Text(
                                   '${stepIndex + 1}',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: colorScheme.onPrimary,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -7457,8 +7167,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               icon: const Icon(Icons.shopping_basket, size: 20),
               label: const Text('Créer une liste d\'épicerie'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade600,
-                foregroundColor: Colors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -7531,7 +7241,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     return PageGuideWidget(
       pageType: PageGuideType.recipeGenerator,
       child: Scaffold(
-        backgroundColor: Colors.white, // FOND BLANC PUR
+        backgroundColor: colorScheme.background,
 
         // --- APPBAR STYLE SUISSE ---
         appBar: AppBar(
@@ -7544,10 +7254,11 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               if (_allInventoryIngredients.isNotEmpty)
                 Text(
                   '${_allInventoryIngredients.length} INGRÉDIENT${_allInventoryIngredients.length > 1 ? 'S' : ''} DISPO.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.0,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
             ],
@@ -7562,7 +7273,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: _isLoading ? Colors.black38 : Colors.black87,
+                    color: _isLoading
+                        ? colorScheme.onSurfaceVariant
+                        : colorScheme.onSurface,
                     decoration: TextDecoration.underline,
                   ),
                 ),
@@ -7571,8 +7284,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
             // Menu 3 points (Noir)
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert),
-              color: Colors.white,
-              surfaceTintColor: Colors.white,
+              color: colorScheme.surface,
+              surfaceTintColor: colorScheme.surface,
               shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero), // Menu Carré
               onSelected: (value) {
                 switch (value) {
@@ -7615,10 +7328,11 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   value: 'preferences',
                   child: Text(
                     AppLocalizations.instance.preferences.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8,
+                      color: colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -7626,10 +7340,11 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   value: 'inventory',
                   child: Text(
                     AppLocalizations.instance.inventory.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8,
+                      color: colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -7662,7 +7377,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               ),
               const SizedBox(height: 24), // Plus d'espace avant le gros bouton
 
-              // Bouton Générer (Style Carré Noir)
+              // Bouton Générer (Style thème sombre)
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -7674,18 +7389,18 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                           _generateRecipe();
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black87, // NOIR
-                    foregroundColor: Colors.white, // BLANC
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     elevation: 0,
                     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero), // CARRÉ
                   ),
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 20,
                           width: 20,
                           child: CircularProgressIndicator(
-                            color: Colors.white,
+                            color: colorScheme.onPrimary,
                             strokeWidth: 2,
                           ),
                         )
@@ -7760,10 +7475,11 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
         final savedMealIDs = prefs.getStringList('selected_meals') ?? [];
         final savedComplexity = prefs.getString('recipe_complexity');
 
+        final colorScheme = Theme.of(context).colorScheme;
         return Container(
           decoration: BoxDecoration(
             border: Border.all(
-              color: Colors.black87,
+              color: colorScheme.outline,
               width: 1,
             ),
           ),
@@ -7777,10 +7493,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                     Expanded(
                       child: Text(
                         AppLocalizations.instance.dietaryPreferences.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           letterSpacing: 1.5,
                         ),
                       ),
@@ -7804,10 +7520,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                       },
                       child: Text(
                         AppLocalizations.instance.editButton.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           letterSpacing: 1.0,
                         ),
                       ),
@@ -7815,9 +7531,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Divider(
+                Divider(
                   thickness: 1,
-                  color: Colors.black87,
+                  color: colorScheme.outline,
                   height: 1,
                 ),
                 const SizedBox(height: 16),
@@ -7887,9 +7603,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       AppLocalizations.instance.noPreferencesDefined.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.black54,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -7913,10 +7629,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         '${label.toUpperCase()}: ${value.toUpperCase()}',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.bold,
-          color: Colors.black87,
+          color: Theme.of(context).colorScheme.onSurface,
           letterSpacing: 0.8,
         ),
       ),
@@ -7927,7 +7643,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     return Container(
       decoration: BoxDecoration(
         border: Border.all(
-          color: Colors.black87,
+          color: colorScheme.outline,
           width: 1,
         ),
       ),
@@ -7938,17 +7654,17 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           children: [
             Text(
               AppLocalizations.instance.ingredientMode.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.5,
               ),
             ),
             const SizedBox(height: 4),
-            const Divider(
+            Divider(
               thickness: 1,
-              color: Colors.black87,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 16),
@@ -7989,12 +7705,13 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     bool isRecommended = false,
   }) {
     final isSelected = _ingredientMode == mode;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         border: Border.all(
-          color: isSelected ? Colors.black87 : Colors.black54,
+          color: isSelected ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
           width: isSelected ? 2 : 1,
         ),
       ),
@@ -8025,7 +7742,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: isSelected ? FontWeight.w900 : FontWeight.bold,
-                        color: Colors.black87,
+                        color: colorScheme.onSurface,
                         letterSpacing: 1.0,
                       ),
                     ),
@@ -8033,10 +7750,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   if (isRecommended)
                     Text(
                       ' (${AppLocalizations.instance.recommended.toUpperCase()})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black54,
+                        color: colorScheme.onSurfaceVariant,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -8045,9 +7762,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               const SizedBox(height: 4),
               Text(
                 description,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: Colors.black87,
+                  color: colorScheme.onSurface,
                   height: 1.5,
                 ),
               ),
@@ -8069,7 +7786,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     return Container(
       decoration: BoxDecoration(
         border: Border.all(
-          color: Colors.black87,
+          color: colorScheme.outline,
           width: 1,
         ),
       ),
@@ -8080,17 +7797,17 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           children: [
             Text(
               isFrench ? 'PARAMÈTRES' : 'PARAMETERS',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.5,
               ),
             ),
             const SizedBox(height: 4),
-            const Divider(
+            Divider(
               thickness: 1,
-              color: Colors.black87,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 16),
@@ -8100,10 +7817,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               isFrench
                   ? 'NOMBRE DE PERSONNES: $_numberOfPeople'
                   : 'NUMBER OF PEOPLE: $_numberOfPeople',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 0.8,
               ),
             ),
@@ -8284,7 +8001,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   height: 24,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      colorScheme.onPrimary,
+                    ),
                   ),
                 )
               : _hasInvalidRecipes
@@ -8302,12 +8021,13 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: _hasInvalidRecipes
-                ? Colors.green
+                ? colorScheme.primary
                 : canGenerate
                     ? colorScheme.primary
                     : colorScheme.surfaceVariant,
-            foregroundColor:
-                canGenerate || _hasInvalidRecipes ? Colors.white : colorScheme.onSurfaceVariant,
+            foregroundColor: canGenerate || _hasInvalidRecipes
+                ? colorScheme.onPrimary
+                : colorScheme.onSurfaceVariant,
             disabledBackgroundColor: colorScheme.surfaceVariant,
             disabledForegroundColor: colorScheme.onSurfaceVariant,
             shape: RoundedRectangleBorder(
@@ -8598,7 +8318,7 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                     child: Text(
                       '${stepIndex + 1}',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colorScheme.onPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -8825,8 +8545,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                     icon: const Icon(Icons.check_circle),
                     label: const Text('Accepter & Déduire'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green.shade600,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -8859,8 +8579,8 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                 icon: const Icon(Icons.restaurant_menu, size: 20),
                 label: const Text("J'ai fait cette recette"),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -8912,10 +8632,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
             AppLocalizations.instance.isFrench
                 ? 'MODE ALIMENTAIRE : ${_getDietDisplayLabel(_loadedDietId, _isAyurvedicKaphaActive)}'
                 : 'DIET MODE: ${_getDietDisplayLabel(_loadedDietId, _isAyurvedicKaphaActive)}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: Colors.black54,
+              color: colorScheme.onSurfaceVariant,
               letterSpacing: 1.4,
             ),
           ),
@@ -8923,19 +8643,19 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           // 1. TITRE - STYLE SUISSE
           Text(
             recipe.info.titre,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 36,
               fontWeight: FontWeight.w900,
-              color: Colors.black87,
+              color: colorScheme.onSurface,
               height: 1.1,
               letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 16),
           // Divider épais sous le titre
-          const Divider(
+          Divider(
             thickness: 3,
-            color: Colors.black87,
+            color: colorScheme.outline,
             height: 1,
           ),
           const SizedBox(height: 20),
@@ -8965,10 +8685,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
               
               return Text(
                 metadataParts.join('  •  '),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black54,
+                  color: colorScheme.onSurfaceVariant,
                   letterSpacing: 1.2,
                 ),
               );
@@ -8980,9 +8700,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           if (recipe.info.description.isNotEmpty) ...[
             Text(
               recipe.info.description,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 height: 1.6,
               ),
             ),
@@ -8990,29 +8710,29 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           ],
 
           // 4. INGRÉDIENTS - TITRE EN MAJUSCULES
-          const Text(
+          Text(
             'INGRÉDIENTS',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Colors.black87,
+              color: colorScheme.onSurface,
               letterSpacing: 1.5,
             ),
           ),
           const SizedBox(height: 4),
-          const Divider(
+          Divider(
             thickness: 1,
-            color: Colors.black87,
+            color: colorScheme.outline,
             height: 1,
           ),
           const SizedBox(height: 16),
           
           if (recipe.ingredientsSections.isEmpty)
-            const Text(
+            Text(
               "Aucun ingrédient listé (Erreur IA)",
               style: TextStyle(
                 fontSize: 14,
-                color: Colors.black54,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
 
@@ -9029,9 +8749,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                 // Séparateur pour accompagnement
                 if (isAccompagnement && sectionEntry.key > 0) ...[
                   const SizedBox(height: 24),
-                  const Divider(
+                  Divider(
                     thickness: 1,
-                    color: Colors.black54,
+                    color: colorScheme.outline,
                     height: 1,
                   ),
                   const SizedBox(height: 16),
@@ -9048,9 +8768,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: RichText(
                       text: TextSpan(
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           height: 1.5,
                         ),
                         children: [
@@ -9075,27 +8795,27 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           }).toList(),
 
           const SizedBox(height: 32),
-          const Divider(
+          Divider(
             thickness: 1,
-            color: Colors.black87,
+            color: colorScheme.outline,
             height: 1,
           ),
           const SizedBox(height: 24),
 
           // 5. INSTRUCTIONS - TITRE EN MAJUSCULES
-          const Text(
+          Text(
             'PRÉPARATION',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Colors.black87,
+              color: colorScheme.onSurface,
               letterSpacing: 1.5,
             ),
           ),
           const SizedBox(height: 4),
-          const Divider(
+          Divider(
             thickness: 1,
-            color: Colors.black87,
+            color: colorScheme.outline,
             height: 1,
           ),
           const SizedBox(height: 20),
@@ -9111,10 +8831,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   // Gros chiffre gris pâle
                   Text(
                     stepNumber,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 48,
                       fontWeight: FontWeight.w300,
-                      color: Colors.black26,
+                      color: colorScheme.onSurfaceVariant.withOpacity(0.5),
                       height: 1.0,
                     ),
                   ),
@@ -9124,9 +8844,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         entry.value,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           height: 1.6,
                         ),
                       ),
@@ -9140,9 +8860,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           // 6. ACCOMPAGNEMENT (si présent) - Style suisse également
           if (recipe.accompagnement != null) ...[
             const SizedBox(height: 32),
-            const Divider(
+            Divider(
               thickness: 2,
-              color: Colors.black87,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 24),
@@ -9150,29 +8870,29 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
             // Titre accompagnement
             Text(
               recipe.accompagnement!.titre.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 0.5,
               ),
             ),
             const SizedBox(height: 16),
             
             // Ingrédients accompagnement
-            const Text(
+            Text(
               'INGRÉDIENTS',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.2,
               ),
             ),
             const SizedBox(height: 4),
-            const Divider(
+            Divider(
               thickness: 1,
-              color: Colors.black54,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 12),
@@ -9184,9 +8904,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: RichText(
                   text: TextSpan(
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Colors.black87,
+                      color: colorScheme.onSurface,
                       height: 1.5,
                     ),
                     children: [
@@ -9210,19 +8930,19 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
             const SizedBox(height: 20),
             
             // Instructions accompagnement
-            const Text(
+            Text(
               'PRÉPARATION',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.2,
               ),
             ),
             const SizedBox(height: 4),
-            const Divider(
+            Divider(
               thickness: 1,
-              color: Colors.black54,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 16),
@@ -9236,10 +8956,10 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   children: [
                     Text(
                       stepNumber,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 40,
                         fontWeight: FontWeight.w300,
-                        color: Colors.black26,
+                        color: colorScheme.onSurfaceVariant.withOpacity(0.5),
                         height: 1.0,
                       ),
                     ),
@@ -9249,9 +8969,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           entry.value,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: Colors.black87,
+                            color: colorScheme.onSurface,
                             height: 1.6,
                           ),
                         ),
@@ -9266,19 +8986,19 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
           // 7. SUGGESTIONS DU CHEF (si présentes) - Style suisse
           if (recipe.suggestions.isNotEmpty) ...[
             const SizedBox(height: 32),
-            const Divider(
+            Divider(
               thickness: 1,
-              color: Colors.black87,
+              color: colorScheme.outline,
               height: 1,
             ),
             const SizedBox(height: 20),
             
-            const Text(
+            Text(
               'SUGGESTIONS',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.2,
               ),
             ),
@@ -9288,9 +9008,9 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     suggestion,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Colors.black87,
+                      color: colorScheme.onSurface,
                       height: 1.6,
                     ),
                   ),
@@ -9484,3 +9204,4 @@ class _GenerateurIaPageState extends State<GenerateurIaPage> {
     );
   }
 }
+

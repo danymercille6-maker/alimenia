@@ -1307,15 +1307,18 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
     final isFrench = AppLocalizations.instance.isFrench;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
+      builder: (context) {
+        final theme = Theme.of(context);
+        final colorScheme = theme.colorScheme;
+        return AlertDialog(
+        backgroundColor: colorScheme.surface,
         title: Text(
           (isFrench ? 'SUPPRIMER TOUT L\'INVENTAIRE' : 'DELETE ALL INVENTORY')
               .toUpperCase(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w900,
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             letterSpacing: 1.0,
           ),
         ),
@@ -1324,10 +1327,10 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                   ? 'ATTENTION : CETTE ACTION SUPPRIMERA TOUS LES ${widget.itemType.toUpperCase()}S DE VOTRE ${widget.title.toUpperCase()}.\n\nCETTE ACTION EST IRRÉVERSIBLE. ÊTES-VOUS SÛR DE VOULOIR CONTINUER ?'
                   : 'WARNING: THIS ACTION WILL DELETE ALL ${widget.itemType.toUpperCase()}S FROM YOUR ${widget.title.toUpperCase()}.\n\nTHIS ACTION IS IRREVERSIBLE. ARE YOU SURE YOU WANT TO CONTINUE?')
               .toUpperCase(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             letterSpacing: 0.8,
           ),
         ),
@@ -1335,14 +1338,14 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             style: TextButton.styleFrom(
-              side: const BorderSide(color: Colors.black87, width: 1),
+              side: BorderSide(color: colorScheme.outline, width: 1),
             ),
             child: Text(
               (isFrench ? 'ANNULER' : 'CANCEL').toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.0,
               ),
             ),
@@ -1350,20 +1353,21 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(
-              side: const BorderSide(color: Colors.black87, width: 2),
+              side: BorderSide(color: colorScheme.outline, width: 2),
             ),
             child: Text(
               (isFrench ? 'SUPPRIMER TOUT' : 'DELETE ALL').toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: colorScheme.onSurface,
                 letterSpacing: 1.0,
               ),
             ),
           ),
         ],
-      ),
+      );
+      },
     );
 
     if (confirmed == true) {
@@ -1526,8 +1530,10 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
         builder: (context) {
           return StatefulBuilder(
             builder: (context, setStateInDialog) {
+              final theme = Theme.of(context);
+              final colorScheme = theme.colorScheme;
               return AlertDialog(
-                backgroundColor: Colors.white,
+                backgroundColor: colorScheme.surface,
                 title: Text(
                   (isEditing
                           ? AppLocalizations.instance.editItem
@@ -1535,10 +1541,10 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                           : AppLocalizations.instance.addItem
                               .replaceAll('%s', widget.itemType))
                       .toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
-                    color: Colors.black87,
+                    color: colorScheme.onSurface,
                     letterSpacing: 1.0,
                   ),
                 ),
@@ -1553,29 +1559,29 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
                           labelText: AppLocalizations.instance.itemName
                               .replaceAll('%s', widget.itemType)
                               .toUpperCase(),
-                          labelStyle: const TextStyle(
+                          labelStyle: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black54,
+                            color: colorScheme.onSurfaceVariant,
                             letterSpacing: 0.8,
                           ),
-                          border: const OutlineInputBorder(
+                          border: OutlineInputBorder(
                             borderSide:
-                                BorderSide(color: Colors.black87, width: 1),
+                                BorderSide(color: colorScheme.outline, width: 1),
                           ),
-                          enabledBorder: const OutlineInputBorder(
+                          enabledBorder: OutlineInputBorder(
                             borderSide:
-                                BorderSide(color: Colors.black87, width: 1),
+                                BorderSide(color: colorScheme.outline, width: 1),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide:
-                                BorderSide(color: Colors.black87, width: 2),
+                                BorderSide(color: colorScheme.primary, width: 2),
                           ),
                         ),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           letterSpacing: 0.5,
                         ),
                         textCapitalization: TextCapitalization.sentences,
@@ -3209,9 +3215,9 @@ class _BaseStoragePageState extends State<BaseStoragePage> {
       appBar: AppBar(
         elevation: 0,
         centerTitle: false,
-        // Utiliser la couleur gris-bleu foncé (identique pour toutes les pages)
-        backgroundColor: const Color(0xFF2C3E50), // Gris-bleu foncé
-        foregroundColor: Colors.white,
+        // Utiliser la couleur de l'AppBar du thème sombre
+        backgroundColor: theme.appBarTheme.backgroundColor,
+        foregroundColor: theme.appBarTheme.foregroundColor,
         title: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(widget.title.toUpperCase()),

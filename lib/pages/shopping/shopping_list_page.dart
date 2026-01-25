@@ -9,6 +9,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app_localizations.dart';
 import '../../theme/app_theme.dart'; // Pour AppTheme
+import '../../services/firestore_service.dart';
+import '../inventory/ingredient_categories.dart';
 import '../nutrition/meal_selection_page.dart';
 import '../recipes/generateur_ia.dart' show AIService;
 import '../guides/page_guide_widget.dart';
@@ -97,6 +99,7 @@ class ShoppingListPage extends StatefulWidget {
 class _ShoppingListPageState extends State<ShoppingListPage> {
   List<String> _savedLists = [];
   final Map<String, GroceryListData> _parsedLists = {};
+  final FirestoreService _firestoreService = FirestoreService();
   bool _isGenerating = false;
   // État d'expansion des catégories par liste (clé = listId, valeur = Map<categoryName, isExpanded>)
   final Map<String, Map<String, bool>> _expandedCategoriesByList = {};
@@ -1074,6 +1077,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
           final totalCount = groceryData.items.length;
           final progress = totalCount > 0 ? checkedCount / totalCount : 0.0;
 
+          final colorScheme = Theme.of(context).colorScheme;
           Widget content = Column(
             children: [
               // --- EN-TÊTE DU HAUT (Le titre général) ---
@@ -1082,7 +1086,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: Colors.black87,
+                      color: colorScheme.outline,
                       width: 2,
                     ),
                   ),
@@ -1096,10 +1100,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                         Expanded(
                           child: Text(
                             groceryData.title.toUpperCase(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w900,
-                              color: Colors.black87,
+                              color: colorScheme.onSurface,
                               letterSpacing: 1.5,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -1107,12 +1111,12 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                         ),
                         TextButton(
                           onPressed: () => Navigator.of(context).pop(),
-                          child: const Text(
+                          child: Text(
                             'FERMER',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                              color: colorScheme.onSurface,
                               letterSpacing: 1.0,
                             ),
                           ),
@@ -1124,10 +1128,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                       const SizedBox(height: 6),
                       Text(
                         'DIÈTE : ${groceryData.dietLabel}'.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black54,
+                          color: colorScheme.onSurfaceVariant,
                           letterSpacing: 0.8,
                         ),
                       ),
@@ -1137,23 +1141,23 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                     Container(
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.black12,
+                        color: colorScheme.outline.withOpacity(0.6),
                       ),
                       child: FractionallySizedBox(
                         alignment: Alignment.centerLeft,
                         widthFactor: progress,
                         child: Container(
-                          color: Colors.black87,
+                          color: colorScheme.primary,
                         ),
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       "$checkedCount / $totalCount ARTICLES".toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black54,
+                        color: colorScheme.onSurfaceVariant,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -1164,7 +1168,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
               // --- LISTE DES ARTICLES PAR CATÉGORIE ---
               Expanded(
                 child: Container(
-                  color: Colors.white,
+                  color: colorScheme.surface,
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
@@ -1176,7 +1180,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                           margin: const EdgeInsets.only(bottom: 16),
                           decoration: BoxDecoration(
                             border: Border.all(
-                              color: Colors.black87,
+                              color: colorScheme.outline,
                               width: 1,
                             ),
                           ),
@@ -1197,7 +1201,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                   decoration: BoxDecoration(
                                     border: Border(
                                       bottom: BorderSide(
-                                        color: Colors.black87,
+                                        color: colorScheme.outline,
                                         width: 1,
                                       ),
                                     ),
@@ -1207,20 +1211,20 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                       Expanded(
                                         child: Text(
                                           category.toUpperCase(),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
-                                            color: Colors.black87,
+                                            color: colorScheme.onSurface,
                                             letterSpacing: 1.2,
                                           ),
                                         ),
                                       ),
                                       Text(
                                         "${items.length}",
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.bold,
-                                          color: Colors.black54,
+                                          color: colorScheme.onSurfaceVariant,
                                           letterSpacing: 0.8,
                                         ),
                                       ),
@@ -1229,7 +1233,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                         (_expandedCategoriesByList[groceryData.id]?[category] ?? true)
                                             ? Icons.keyboard_arrow_up
                                             : Icons.keyboard_arrow_down,
-                                        color: Colors.black87,
+                                        color: colorScheme.onSurface,
                                       ),
                                     ],
                                   ),
@@ -1245,8 +1249,8 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                       CheckboxListTile(
                                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
                                         value: item.isChecked,
-                                        activeColor: AppTheme.chicAccent, // Brun (remplace vert)
-                                        checkColor: Colors.white,
+                                        activeColor: colorScheme.primary,
+                                        checkColor: colorScheme.onPrimary,
                                       title: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
@@ -1255,7 +1259,9 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                             style: TextStyle(
                                               fontSize: 16,
                                               decoration: item.isChecked ? TextDecoration.lineThrough : null,
-                                              color: item.isChecked ? Colors.grey.shade400 : Colors.black87,
+                                              color: item.isChecked
+                                                  ? colorScheme.onSurfaceVariant
+                                                  : colorScheme.onSurface,
                                               fontWeight: item.isChecked ? FontWeight.normal : FontWeight.w500,
                                             ),
                                           ),
@@ -1266,7 +1272,9 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                                 item.quantity,
                                                 style: TextStyle(
                                                   fontSize: 13,
-                                                  color: item.isChecked ? Colors.grey.shade400 : AppTheme.chicAccent,
+                                                  color: item.isChecked
+                                                      ? colorScheme.onSurfaceVariant
+                                                      : colorScheme.primary,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                               ),
@@ -1283,7 +1291,12 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                       ),
                                       // Petit séparateur subtil entre les items (sauf le dernier)
                                       if (item != items.last)
-                                        Divider(height: 1, indent: 50, endIndent: 20, color: Colors.grey.shade100),
+                                        Divider(
+                                          height: 1,
+                                          indent: 50,
+                                          endIndent: 20,
+                                          color: colorScheme.outline,
+                                        ),
                                 ],
                               );
                             }).toList(),
@@ -1303,10 +1316,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colorScheme.surface,
                   border: Border(
                     top: BorderSide(
-                      color: Colors.black87,
+                      color: colorScheme.outline,
                       width: 2,
                     ),
                   ),
@@ -1329,7 +1342,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                               });
                             },
                             style: TextButton.styleFrom(
-                              side: const BorderSide(color: Colors.black87, width: 1),
+                              side: BorderSide(color: colorScheme.outline, width: 1),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: const RoundedRectangleBorder(),
                             ),
@@ -1337,10 +1350,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                               (isFrench 
                                 ? (checkedCount == totalCount ? "TOUT DÉSÉLECTIONNER" : "SÉLECTIONNER TOUT")
                                 : (checkedCount == totalCount ? "DESELECT ALL" : "SELECT ALL")).toUpperCase(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.black87,
+                                color: colorScheme.onSurface,
                                 letterSpacing: 1.0,
                               ),
                             ),
@@ -1350,16 +1363,16 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                         TextButton(
                           onPressed: () => _shareShoppingList(groceryData),
                           style: TextButton.styleFrom(
-                            side: const BorderSide(color: Colors.black87, width: 1),
+                            side: BorderSide(color: colorScheme.outline, width: 1),
                             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                             shape: const RoundedRectangleBorder(),
                           ),
-                          child: const Text(
+                          child: Text(
                             'PARTAGER',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                              color: colorScheme.onSurface,
                               letterSpacing: 1.0,
                             ),
                           ),
@@ -1371,14 +1384,12 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
-                        onPressed: groceryData.items.any((i) => i.isChecked)
-                          ? () {
-                              _addCheckedItemsToInventory(groceryData);
-                            }
-                          : null,
+                        onPressed: () {
+                          _addCheckedItemsToInventory(groceryData);
+                        },
                         style: TextButton.styleFrom(
                           side: BorderSide(
-                            color: groceryData.items.any((i) => i.isChecked) ? Colors.black87 : Colors.black26,
+                            color: colorScheme.onSurface,
                             width: 2,
                           ),
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -1386,12 +1397,16 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                         ),
                         child: Text(
                           (isFrench 
-                            ? "AJOUTER (${groceryData.items.where((i) => i.isChecked).length}) À L'INVENTAIRE" 
-                            : "ADD TO INVENTORY").toUpperCase(),
+                            ? (groceryData.items.any((i) => i.isChecked)
+                                ? "AJOUTER (${groceryData.items.where((i) => i.isChecked).length}) À L'INVENTAIRE"
+                                : "AJOUTER TOUT À L'INVENTAIRE")
+                            : (groceryData.items.any((i) => i.isChecked)
+                                ? "ADD TO INVENTORY"
+                                : "ADD ALL TO INVENTORY")).toUpperCase(),
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
-                            color: groceryData.items.any((i) => i.isChecked) ? Colors.black87 : Colors.black26,
+                            color: colorScheme.onSurface,
                             letterSpacing: 1.0,
                           ),
                         ),
@@ -1625,8 +1640,9 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
   Future<void> _addCheckedItemsToInventory(GroceryListData groceryData) async {
     final isFrench = AppLocalizations.instance.isFrench;
     final checkedItems = groceryData.items.where((item) => item.isChecked).toList();
+    final itemsToAdd = checkedItems.isEmpty ? groceryData.items : checkedItems;
 
-    if (checkedItems.isEmpty) return; // Pas besoin de message si vide, ou garde ton snackbar
+    if (itemsToAdd.isEmpty) return;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1634,9 +1650,9 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
       // Map < Clé_SharedPreferences, Liste_items_à_ajouter >
       Map<String, List<GroceryItem>> dispatchMap = {};
 
-      for (var item in checkedItems) {
-        final storageInfo = _getStorageInfo(item.category, item.name);
-        final storageKey = storageInfo[0]; 
+      for (var item in itemsToAdd) {
+        final storageKey =
+            CategoryManager.detectStorageKeyForIngredient(item.name);
 
         if (!dispatchMap.containsKey(storageKey)) {
           dispatchMap[storageKey] = [];
@@ -1653,24 +1669,26 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
         
         for (var item in itemsToAdd) {
           final storageInfo = _getStorageInfo(item.category, item.name);
-          final locationName = storageInfo[1]; 
-          
-          // C'EST ICI LA MAGIE : On renomme la catégorie avant de sauvegarder!
-          final categoryPropre = _normaliserCategorie(item.category);
+          final locationName = storageInfo[1];
+
+          // Détecter la catégorie technique réelle pour ce storageKey
+          final categoryPropre =
+              await CategoryManager.detectCategory(item.name, key);
 
           // Parser la quantité de la liste d'épicerie pour extraire le nombre et l'unité
           final parsedQuantity = _parseQuantity(item.quantity);
           final quantity = parsedQuantity['quantity'] as double;
           final unit = parsedQuantity['unit'] as String;
 
-          final ingredientJson = jsonEncode({
+          final ingredientData = {
             'name': item.name,
             'quantity': quantity, 
             'unit': unit,
             'purchaseDate': DateTime.now().toIso8601String(),
             'category': categoryPropre, // <--- On utilise le nom standardisé
             'location': locationName,  
-          });
+          };
+          final ingredientJson = jsonEncode(ingredientData);
 
           // Vérif doublon (pour pas avoir 2 fois le même lait)
           bool exists = false;
@@ -1686,6 +1704,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
 
           if (!exists) {
             currentInventoryList.add(ingredientJson);
+            await _firestoreService.addIngredient('user_test_1', {
+              ...ingredientData,
+              'storageKey': key,
+            });
           }
         }
 
@@ -1697,7 +1719,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
               ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(isFrench 
-                ? '${checkedItems.length} items classés et rangés!'
+                ? '${itemsToAdd.length} items classés et rangés!'
                 : 'Items sorted and saved!'),
                       backgroundColor: AppTheme.chicAccent, // Brun (remplace vert)
           ),
@@ -1713,11 +1735,12 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
   @override
   Widget build(BuildContext context) {
     final isFrench = AppLocalizations.instance.isFrench;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return PageGuideWidget(
       pageType: PageGuideType.shoppingList,
       child: Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.background,
       appBar: AppBar(
         title: const Text('LISTE ÉPICERIES'),
         elevation: 0,
@@ -1731,7 +1754,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border: Border.all(
-                color: Colors.black87,
+                color: colorScheme.outline,
                 width: 1,
               ),
             ),
@@ -1743,20 +1766,20 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                     children: [
                       Text(
                         (isFrench ? 'PRÉFÉRENCES ALIMENTAIRES' : 'DIETARY PREFERENCES').toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                           letterSpacing: 1.0,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         (isFrench ? 'LES LISTES RESPECTENT VOS RÉGIMES.' : 'LISTS RESPECT YOUR DIETS.').toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black54,
+                          color: colorScheme.onSurfaceVariant,
                           letterSpacing: 0.8,
                         ),
                       ),
@@ -1772,10 +1795,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                   },
                   child: Text(
                     (isFrench ? 'MODIFIER' : 'EDIT').toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: colorScheme.onSurface,
                       letterSpacing: 1.0,
                     ),
                   ),
@@ -1809,19 +1832,21 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                 },
                 style: TextButton.styleFrom(
                   side: BorderSide(
-                    color: _isGenerating ? Colors.black26 : Colors.black87,
+                    color: _isGenerating
+                        ? colorScheme.outline.withOpacity(0.6)
+                        : colorScheme.outline,
                     width: 2,
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: const RoundedRectangleBorder(),
                 ),
                 child: _isGenerating
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                         ),
                       )
                     : Text(
@@ -1829,7 +1854,9 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: _isGenerating ? Colors.black26 : Colors.black87,
+                          color: _isGenerating
+                              ? colorScheme.onSurfaceVariant
+                              : colorScheme.onSurface,
                           letterSpacing: 1.0,
                         ),
                       ),
@@ -1848,10 +1875,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                       children: [
                         Text(
                           (isFrench ? 'AUCUNE LISTE SAUVEGARDÉE' : 'NO SAVED LISTS').toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: colorScheme.onSurface,
                             letterSpacing: 1.5,
                           ),
                         ),
@@ -1879,7 +1906,7 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                             margin: const EdgeInsets.only(bottom: 12),
                             decoration: BoxDecoration(
                               border: Border.all(
-                                color: Colors.black87,
+                                color: colorScheme.outline,
                                 width: 1,
                               ),
                             ),
@@ -1895,10 +1922,10 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                         Expanded(
                                           child: Text(
                                             data.title.toUpperCase(),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 16,
                                               fontWeight: FontWeight.w900,
-                                              color: Colors.black87,
+                                              color: colorScheme.onSurface,
                                               letterSpacing: 0.8,
                                             ),
                                             maxLines: 1,
@@ -1914,12 +1941,12 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                             });
                                             await prefs.setStringList('grocery_lists', _savedLists);
                                           },
-                                          child: const Text(
+                                          child: Text(
                                             'SUPPRIMER',
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
-                                              color: Colors.black87,
+                                              color: colorScheme.onSurface,
                                               letterSpacing: 1.0,
                                             ),
                                           ),
@@ -1930,23 +1957,23 @@ IMPORTANT : Toutes les quantités doivent être CALCULÉES selon les règles ci-
                                     Container(
                                       height: 4,
                                       decoration: BoxDecoration(
-                                        color: Colors.black12,
+                                        color: colorScheme.outline.withOpacity(0.6),
                                       ),
                                       child: FractionallySizedBox(
                                         alignment: Alignment.centerLeft,
                                         widthFactor: totalCount > 0 ? checkedCount / totalCount : 0,
                                         child: Container(
-                                          color: Colors.black87,
+                                          color: colorScheme.primary,
                                         ),
                                       ),
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
                                       "$checkedCount / $totalCount ARTICLES".toUpperCase(),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.black54,
+                                        color: colorScheme.onSurfaceVariant,
                                         letterSpacing: 0.8,
                                       ),
                                     ),
@@ -2018,10 +2045,12 @@ class _GroceryListConfigDialogState extends State<GroceryListConfigDialog> {
   Widget build(BuildContext context) {
     final isFrench = AppLocalizations.instance.isFrench;
     
+    final colorScheme = Theme.of(context).colorScheme;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
         padding: const EdgeInsets.all(20),
+        color: colorScheme.surface,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2149,8 +2178,8 @@ class _GroceryListConfigDialogState extends State<GroceryListConfigDialog> {
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary, // Couleur primaire du thème
-                  foregroundColor: Colors.white, // Texte blanc
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: () {
@@ -2242,6 +2271,7 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
   Widget build(BuildContext context) {
     // Note: Assure-toi d'avoir importé 'package:flutter/material.dart'
     // et tes fichiers de thème si tu utilises AppTheme
+    final colorScheme = Theme.of(context).colorScheme;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
@@ -2252,11 +2282,17 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
           children: [
             Row(
               children: [
-                const Icon(Icons.settings_suggest, color: Colors.brown, size: 28),
+                Icon(Icons.settings_suggest, color: colorScheme.primary, size: 28),
                 const SizedBox(width: 10),
-                const Expanded(
-                  child: Text("Configuration du menu", 
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))
+                Expanded(
+                  child: Text(
+                    "Configuration du menu",
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
@@ -2264,11 +2300,17 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
                 )
               ],
             ),
-            const Divider(),
+            Divider(color: colorScheme.outline),
             
             // 1. Personnes
             const SizedBox(height: 10),
-            const Text("Nombre de personnes", style: TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              "Nombre de personnes",
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+              ),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -2276,7 +2318,14 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
                   icon: const Icon(Icons.remove_circle_outline),
                   onPressed: _numberOfPeople > 1 ? () => setState(() => _numberOfPeople--) : null,
                 ),
-                Text("$_numberOfPeople", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.brown)),
+                Text(
+                  "$_numberOfPeople",
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.primary,
+                  ),
+                ),
                 IconButton(
                   icon: const Icon(Icons.add_circle_outline),
                   onPressed: _numberOfPeople < 12 ? () => setState(() => _numberOfPeople++) : null,
@@ -2286,35 +2335,57 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
 
             // 2. Jours
             const SizedBox(height: 10),
-            Text("Durée: $_numberOfDays jour(s)", style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              "Durée: $_numberOfDays jour(s)",
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+              ),
+            ),
             Slider(
               value: _numberOfDays.toDouble(),
               min: 1,
               max: 7,
               divisions: 6,
-              activeColor: Colors.brown,
+              activeColor: colorScheme.primary,
+              inactiveColor: colorScheme.outline,
               label: "$_numberOfDays jours",
               onChanged: (val) => setState(() => _numberOfDays = val.round()),
             ),
 
             // 3. Repas
-            const Text("Repas à inclure", style: TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              "Repas à inclure",
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
             CheckboxListTile(
-              title: const Text("Déjeuner"),
+              title: Text(
+                "Déjeuner",
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+              ),
               value: _selectedMeals['dejeuner'],
-              activeColor: Colors.brown,
+              activeColor: Theme.of(context).colorScheme.primary,
               onChanged: (v) => setState(() => _selectedMeals['dejeuner'] = v!),
             ),
             CheckboxListTile(
-              title: const Text("Dîner (Lunch)"),
+              title: Text(
+                "Dîner (Lunch)",
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+              ),
               value: _selectedMeals['diner'],
-              activeColor: Colors.brown,
+              activeColor: Theme.of(context).colorScheme.primary,
               onChanged: (v) => setState(() => _selectedMeals['diner'] = v!),
             ),
             CheckboxListTile(
-              title: const Text("Souper"),
+              title: Text(
+                "Souper",
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+              ),
               value: _selectedMeals['souper'],
-              activeColor: Colors.brown,
+              activeColor: Theme.of(context).colorScheme.primary,
               onChanged: (v) => setState(() => _selectedMeals['souper'] = v!),
             ),
 
@@ -2323,8 +2394,8 @@ class _RecipeGenerationConfigDialogState extends State<RecipeGenerationConfigDia
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.brown,
-                  foregroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: () {

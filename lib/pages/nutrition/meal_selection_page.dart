@@ -369,6 +369,10 @@ class _FoodPreferencesPageState extends State<FoodPreferencesPage>
 
   @override
   Widget build(BuildContext context) {
+    final appBarTitleColor =
+        Theme.of(context).appBarTheme.titleTextStyle?.color ??
+            Theme.of(context).colorScheme.onPrimary;
+
     return PageGuideWidget(
       pageType: PageGuideType.mealSelection,
       child: Scaffold(
@@ -378,6 +382,9 @@ class _FoodPreferencesPageState extends State<FoodPreferencesPage>
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,
+          labelColor: appBarTitleColor,
+          unselectedLabelColor: appBarTitleColor,
+          indicatorColor: appBarTitleColor,
           tabs: _tabs.map((tab) => Tab(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -486,12 +493,6 @@ class __MealSelectionTabState extends State<_MealSelectionTab>
         icon: Icons.cake_rounded,
         description: 'Douceurs et desserts',
         color: Colors.pink),
-    MealType(
-        id: 'boissons',
-        name: 'Boissons',
-        icon: Icons.local_bar_rounded,
-        description: 'Café, thé, jus et autres breuvages',
-        color: Colors.teal),
   ];
 
   Map<String, bool> selectedMeals = {};

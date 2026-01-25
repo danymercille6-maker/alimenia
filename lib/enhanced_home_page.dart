@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'main.dart'; // Pour AppColors et AppDimensions
 import 'theme/app_theme.dart'; // Pour AppTheme
 import 'pages/nutrition/nutrition_dashboard.dart';
 import 'pages/shopping/shopping_list_page.dart';
@@ -102,19 +101,26 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
   Widget build(BuildContext context) {
     final loc = AppLocalizations.instance;
     final isFrench = loc.isFrench;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = colorScheme.onSurfaceVariant;
     return PageGuideWidget(
       pageType: PageGuideType.home,
       child: Scaffold(
+        backgroundColor: colorScheme.background,
         appBar: AppBar(
           title: Text(AppLocalizations.instance.appTitle.toUpperCase()),
           automaticallyImplyLeading: false,
           elevation: 0,
+          backgroundColor: colorScheme.background,
+          foregroundColor: colorScheme.onSurface,
           actions: [
             // Menu déroulant (3 lignes) pour paramètres
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert_rounded),
               tooltip: AppLocalizations.instance.settings,
-              color: AppColors.surface,
+              color: colorScheme.surface,
               onSelected: (value) async {
                 if (value == 'settings') {
                   final result = await Navigator.push(
@@ -134,11 +140,12 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                   value: 'settings',
                   child: Row(
                     children: [
-                      const Icon(Icons.settings_rounded, size: 20, color: AppColors.textPrimary),
+                      Icon(Icons.settings_rounded,
+                          size: 20, color: colorScheme.onSurface),
                       const SizedBox(width: 12),
                       Text(
                         AppLocalizations.instance.settings,
-                        style: const TextStyle(color: AppColors.textPrimary),
+                        style: TextStyle(color: colorScheme.onSurface),
                       ),
                     ],
                   ),
@@ -148,7 +155,7 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
           ],
         ),
         body: Container(
-          color: Colors.white,
+          color: colorScheme.background,
           child: SafeArea(
             child: FadeTransition(
               opacity: _fadeAnimation,
@@ -167,17 +174,17 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                         // Titre principal
                         Text(
                           loc.welcome.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 36,
                             fontWeight: FontWeight.w900,
-                            color: Colors.black87,
+                            color: textPrimary,
                             letterSpacing: -0.5,
                           ),
                         ),
                         const SizedBox(height: 16),
                         const Divider(
-                          thickness: 3,
-                          color: Colors.black87,
+                          thickness: 5,
+                          color: Colors.black,
                           height: 1,
                         ),
                         const SizedBox(height: 24),
@@ -196,10 +203,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                                         ? 'INGRÉDIENTS DISPONIBLES'
                                         : 'INGREDIENTS AVAILABLE') +
                                     ': $totalCount',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.black54,
+                                  color: textSecondary,
                                   letterSpacing: 1.2,
                                 ),
                               );
@@ -214,10 +221,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                                           ? 'INGRÉDIENTS DISPONIBLES'
                                           : 'INGREDIENTS AVAILABLE') +
                                       ': $totalCount',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.black54,
+                                    color: textSecondary,
                                     letterSpacing: 1.2,
                                   ),
                                 );
@@ -230,17 +237,17 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                         // Section Tableau de bord
                         Text(
                           isFrench ? 'TABLEAU DE BORD' : 'DASHBOARD',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: textPrimary,
                             letterSpacing: 1.5,
                           ),
                         ),
                         const SizedBox(height: 4),
                         const Divider(
-                          thickness: 1,
-                          color: Colors.black87,
+                          thickness: 5,
+                          color: Colors.black,
                           height: 1,
                         ),
                         const SizedBox(height: 20),
@@ -275,6 +282,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
 
   Widget _buildActionGrid(BuildContext context) {
     final isFrench = AppLocalizations.instance.isFrench;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = colorScheme.onSurfaceVariant;
     return GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -298,8 +309,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border.all(
-                      color: Colors.black87,
-                      width: 1,
+                      color: Colors.black,
+                      width: 2,
                     ),
                   ),
                   child: Padding(
@@ -310,30 +321,30 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                       children: [
                         Text(
                           isFrench ? 'GÉNÉRATION' : 'RECIPE',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: textPrimary,
                             letterSpacing: 1.2,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           isFrench ? 'DE RECETTE' : 'GENERATOR',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: textPrimary,
                             letterSpacing: 1.2,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           isFrench ? 'IA CHEF' : 'AI CHEF',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.normal,
-                            color: Colors.black54,
+                            color: textSecondary,
                             letterSpacing: 0.8,
                           ),
                         ),
@@ -414,6 +425,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
     String subtitle,
     VoidCallback onTap,
   ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary = colorScheme.onSurfaceVariant;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -421,8 +436,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
         child: Container(
           decoration: BoxDecoration(
             border: Border.all(
-              color: Colors.black87,
-              width: 1,
+              color: Colors.black,
+              width: 2,
             ),
           ),
           child: Padding(
@@ -434,10 +449,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                 if (title1.isNotEmpty)
                   Text(
                     title1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: textPrimary,
                       letterSpacing: 1.2,
                     ),
                   ),
@@ -445,10 +460,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                   if (title1.isNotEmpty) const SizedBox(height: 2),
                   Text(
                     title2,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: textPrimary,
                       letterSpacing: 1.2,
                     ),
                   ),
@@ -457,10 +472,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                   const SizedBox(height: 8),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.normal,
-                      color: Colors.black54,
+                      color: textSecondary,
                       letterSpacing: 0.8,
                     ),
                   ),
@@ -477,22 +492,24 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
 
   Widget _buildInventorySection() {
     final isFrench = AppLocalizations.instance.isFrench;
+    final colorScheme = Theme.of(context).colorScheme;
+    final textPrimary = colorScheme.onSurface;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           isFrench ? 'MES INVENTAIRES' : 'MY INVENTORIES',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Colors.black87,
+            color: textPrimary,
             letterSpacing: 1.5,
           ),
         ),
         const SizedBox(height: 4),
         const Divider(
-          thickness: 1,
-          color: Colors.black87,
+          thickness: 5,
+          color: Colors.black,
           height: 1,
         ),
         const SizedBox(height: 20),
@@ -564,8 +581,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
     return Container(
       decoration: BoxDecoration(
         border: Border.all(
-          color: Colors.black87,
-          width: 1,
+          color: Colors.black,
+          width: 2,
         ),
       ),
       child: Padding(
@@ -582,8 +599,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
               'ingredients_frigo',
             ),
             const Divider(
-              thickness: 1,
-              color: Colors.black54,
+              thickness: 2,
+              color: Colors.black,
               height: 1,
             ),
             _buildInventoryItem(
@@ -595,8 +612,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
               'ingredients_gardemanger',
             ),
             const Divider(
-              thickness: 1,
-              color: Colors.black54,
+              thickness: 2,
+              color: Colors.black,
               height: 1,
             ),
             _buildInventoryItem(
@@ -622,6 +639,7 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
     String storageKey,
   ) {
     final isFrench = AppLocalizations.instance.isFrench;
+    final colorScheme = Theme.of(context).colorScheme;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -657,10 +675,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                   children: [
                     Text(
                       title.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: colorScheme.onSurface,
                         letterSpacing: 1.0,
                       ),
                     ),
@@ -669,10 +687,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                       isFrench
                           ? '$count ARTICLE${count > 1 ? 'S' : ''}'
                           : '$count ITEM${count > 1 ? 'S' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.normal,
-                        color: Colors.black54,
+                        color: colorScheme.onSurfaceVariant,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -702,22 +720,23 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
 
   Widget _buildExcludedIngredientsSection(BuildContext context) {
     final isFrench = AppLocalizations.instance.isFrench;
+    final colorScheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           isFrench ? 'INGRÉDIENTS EXCLUS' : 'EXCLUDED INGREDIENTS',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Colors.black87,
+            color: colorScheme.onSurface,
             letterSpacing: 1.5,
           ),
         ),
         const SizedBox(height: 4),
         const Divider(
-          thickness: 1,
-          color: Colors.black87,
+          thickness: 5,
+          color: Colors.black,
           height: 1,
         ),
         const SizedBox(height: 16),
@@ -735,8 +754,8 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
             child: Container(
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: Colors.black87,
-                  width: 1,
+                  color: Colors.black,
+                  width: 2,
                 ),
               ),
               child: Padding(
@@ -755,10 +774,10 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                                 isFrench
                                     ? 'INGRÉDIENTS EXCLUS'
                                     : 'EXCLUDED INGREDIENTS',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
+                                  color: colorScheme.onSurface,
                                   letterSpacing: 1.0,
                                 ),
                               ),
@@ -771,9 +790,9 @@ class _EnhancedHomePageState extends State<EnhancedHomePage>
                                     : (isFrench
                                         ? '${excluded.length} INGRÉDIENT${excluded.length > 1 ? 'S' : ''} EXCLU${excluded.length > 1 ? 'S' : ''}'
                                         : '${excluded.length} EXCLUDED ITEM${excluded.length > 1 ? 'S' : ''}'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.black54,
+                                  color: colorScheme.onSurfaceVariant,
                                   letterSpacing: 0.8,
                                 ),
                               ),
@@ -1026,8 +1045,8 @@ class _RecipeGenerationConfigDialogState extends State<_RecipeGenerationConfigDi
                 ElevatedButton(
                   onPressed: _validateAndClose,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.chicAccent,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 12,
@@ -1082,7 +1101,9 @@ class _RecipeGenerationConfigDialogState extends State<_RecipeGenerationConfigDi
               ),
               child: Icon(
                 icon,
-                color: isSelected ? Colors.white : color,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : color,
                 size: 20,
               ),
             ),

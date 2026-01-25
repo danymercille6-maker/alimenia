@@ -463,8 +463,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           storageKey: 'ingredients',
           itemType: 'ingrédient',
           emptyMessage: 'Aucun ingrédient dans votre inventaire',
-                            icon: Icons.inventory_2_rounded,
-                          ),
+          icon: Icons.inventory_2_rounded,
+        ),
         '/nutrition': (context) => const NutritionDashboard(),
         '/nutrition/add': (context) => AddFoodPage(selectedDate: DateTime.now()),
         '/nutrition/goals': (context) => const NutritionGoalsPage(),
@@ -474,8 +474,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         '/shopping': (context) => const ShoppingListPage(),
         '/settings': (context) => const SettingsPage(),
       },
-                );
-              }
+    );
+  }
 }
 
 // ============================================================================
