@@ -1481,6 +1481,9 @@ MISSION (REGLES DE SECURITE) :
 3. Tu DOIS utiliser tous les ingredients de la LISTE 1.
 4. Tu peux utiliser la LISTE 2 seulement pour completer (gras, aromates, feculents).
 5. UNE SEULE proteine principale par recette (pas de melange boeuf + poulet + oeufs).
+6. Si LISTE 1 contient plusieurs proteines, choisis-en UNE principale et mets les autres dans ingredients_ignored avec raison.
+7. Cohérence culinaire stricte (pas de poisson + fromage fort, pas de terre/mer).
+8. Respecte la complexite demandee (simple = peu d'etapes/ingredients, expert = techniques precises).
 
 FORMAT JSON STRICT OBLIGATOIRE :
 Tu dois repondre UNIQUEMENT avec un objet JSON valide (pas de Markdown).
